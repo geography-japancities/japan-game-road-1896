@@ -8,16 +8,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>市町村マップ(長野・岐阜・山梨)</title>
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <style>
   :root { --ink: #d9dde1; --muted: #8a929b; --panel: #0d0f12; --line: #2a2f35; --accent: #ff6b5e; --neighbor: #e3b04b; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #050607; }
   body { font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; color: var(--ink); }
-  #map { position: absolute; inset: 0 340px 0 0; }
-  #adminMap { position: absolute; inset: 0 340px 0 0; display: none; }
+  #map { position: absolute; inset: 0 var(--side-w, 340px) 0 0; }
+  #adminMap { position: absolute; inset: 0 var(--side-w, 340px) 0 0; display: none; }
   #adminMap.admin-active { display: block; }
   #map.admin-hidden { display: none; }
-  #side { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; padding: 16px; overflow-y: auto;
+  #side { position: absolute; top: 0; right: 0; bottom: 0; width: var(--side-w, 340px); padding: 16px; overflow-y: auto;
     background: linear-gradient(180deg, #14171b, #0b0c0f); border-left: 1px solid #000; box-shadow: -1px 0 0 #2d3238; }
   h1 { font-size: 18px; margin: 0 0 10px; }
   h2 { font-size: 13px; margin: 18px 0 6px; color: #aeb6bf; }
@@ -54,6 +56,9 @@
   dl.vals dt { color: var(--muted); } dl.vals dd { margin: 0; font-weight: 700; text-align: right; }
   .sub { font-size: 12px; color: var(--muted); line-height: 1.7; margin: 0 0 10px; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; line-height: 1.9; }
+  #side .row { flex-wrap: wrap; }
+  #sideResize { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 6; touch-action: none; }
+  #sideResize:hover, #sideResize.dragging { background: rgba(242,210,122,.28); }
   #total { position: absolute; left: 12px; bottom: 12px; width: 250px; padding: 10px 12px; font-size: 12px; z-index: 5;
     background: rgba(13,15,18,.92); border: 1px solid #3a4047; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.8); }
   #total .row { font-size: 12px; line-height: 1.7; }
@@ -79,16 +84,16 @@
   #warningModal h2 { margin:0 0 12px; color:#e6b75d; font-size:16px; }
   #warningModal p { color:#e0e3e6; font-size:14px; }
   #warningModal .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
-  #log { position: absolute; left: 274px; right: 352px; bottom: 12px; height: 112px; overflow-y: auto; padding: 6px 10px; z-index: 5;
+  #log { position: absolute; left: 274px; right: calc(var(--side-w, 340px) + 12px); bottom: 12px; height: 112px; overflow-y: auto; padding: 6px 10px; z-index: 5;
     font-size: 12px; line-height: 1.65; color: #b8bec5; background: rgba(13,15,18,.88); border: 1px solid #3a4047; border-radius: 6px; }
   #log .p { color: #e8b93a; } #log .e { color: #ff8a7d; }
-  #alert { position: absolute; top: 12px; left: calc((100% - 340px) / 2); transform: translateX(-50%); z-index: 30; display: flex; gap: 14px; align-items: center;
-    max-width: calc(100% - 380px); padding: 10px 14px; color: #fff; font-size: 14px; border: 1px solid #2a0a07; border-radius: 6px;
+  #alert { position: absolute; top: 12px; left: calc((100% - var(--side-w, 340px)) / 2); transform: translateX(-50%); z-index: 30; display: flex; gap: 14px; align-items: center;
+    max-width: calc(100% - var(--side-w, 340px) - 40px); padding: 10px 14px; color: #fff; font-size: 14px; border: 1px solid #2a0a07; border-radius: 6px;
     background: linear-gradient(180deg, #c4665d 0%, #8a2f28 46%, #561611 52%, #7d2a24 100%);
     box-shadow: 0 4px 14px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.35); }
   #alert[hidden] { display: none; }
   #alert .alert-btns { display: flex; gap: 8px; flex-shrink: 0; }
-  #toast { position: absolute; left: calc((100% - 340px) / 2); bottom: 140px; transform: translateX(-50%); z-index: 25; padding: 8px 16px;
+  #toast { position: absolute; left: calc((100% - var(--side-w, 340px)) / 2); bottom: 140px; transform: translateX(-50%); z-index: 25; padding: 8px 16px;
     border-radius: 6px; background: rgba(13,15,18,.92); border: 1px solid #3a4047; color: #e3e6e9; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .7s; }
   #toast.show { opacity: 1; transition: opacity .15s; }
   .bar { display: inline-block; width: 90px; height: 7px; background: #2a2f35; border-radius: 4px; }
@@ -124,8 +129,8 @@
   .clash { text-align: center; padding: 20px; } .clash span { display: inline-block; font-size: 64px; animation: shake .25s linear infinite; }
   @keyframes shake { 0% { transform: translateX(-8px) rotate(-8deg); } 50% { transform: translateX(8px) rotate(8deg); } 100% { transform: translateX(-8px) rotate(-8deg); } }
   #extra { display: none; position: absolute; top: 0; bottom: 0; width: 560px; z-index: 6; overflow-y: auto; padding: 16px; background: #0b0d10; box-shadow: 0 0 14px #000; }
-  body.xi #side { right: 560px; } body.xi #extra { display: block; right: 0; } body.xw #extra { display: block; right: 340px; }
-  body.xi #map, body.xw #map { inset: 0 900px 0 0; } body.xi #log, body.xw #log { right: 912px; } body.xi #alert, body.xw #alert { left: calc((100% - 900px) / 2); max-width: calc(100% - 940px); }
+  body.xi #side { right: 560px; } body.xi #extra { display: block; right: 0; } body.xw #extra { display: block; right: var(--side-w, 340px); }
+  body.xi #map, body.xw #map { inset: 0 calc(var(--side-w, 340px) + 560px) 0 0; } body.xi #log, body.xw #log { right: calc(var(--side-w, 340px) + 572px); } body.xi #alert, body.xw #alert { left: calc((100% - var(--side-w, 340px) - 560px) / 2); max-width: calc(100% - var(--side-w, 340px) - 600px); }
   #wmap { height: 62%; min-height: 300px; border: 1px solid #2a2f35; border-radius: 6px; }
   .tree { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: start; margin-top: 12px; }
   .branch { border-left: 2px solid #5a626b; padding-left: 8px; display: flex; flex-direction: column; gap: 12px; }
@@ -156,7 +161,7 @@ body.xi.investment-layout #adminMap {
 body.xi.investment-layout #side {
   left: 0;
   right: auto;
-  width: 340px;
+  width: var(--side-w, 340px);
 }
 body.xi.investment-layout #side > h1,
 body.xi.investment-layout #side > #status,
@@ -172,7 +177,7 @@ body.xi.investment-layout #tab-fin .row:first-child {
   display: none;
 }
 body.xi.investment-layout #extra {
-  left: 340px;
+  left: var(--side-w, 340px);
   right: 0;
   width: auto;
   display: block;
@@ -184,7 +189,7 @@ body.xi.investment-layout #tilt {
   display: none !important;
 }
 body.xi.investment-layout #mapSwitcher {
-  left: calc(340px + (100% - 340px) / 2);
+  left: calc(var(--side-w, 340px) + (100% - var(--side-w, 340px)) / 2);
 }
 
 /* マップ別タブ表示 */
@@ -195,13 +200,52 @@ body.xi.investment-layout #mapSwitcher {
 #side.map-admin #tab-fin {
   display: none !important;
 }
+/* v13: 指示命令タブは軍事マップのみ、統括支部タブは内政マップのみ */
+#side.map-admin #tab-orders,
+#side.map-investment #tab-orders,
+#side.map-military #tab-branch,
+#side.map-investment #tab-branch {
+  display: none !important;
+}
+/* v28: 農業・食料市場/諜報タブ(中身は今後のシステム追加用に空) */
+#tab-agri, #tab-intel { display: none; }
+#side.map-agri #tab-agri, #side.map-intel #tab-intel { display: block; }
+#side.map-agri details, #side.map-intel details { display: none !important; }
+/* v13: 指示バー(地図上部に重ねて出す操作ガイド) */
+#orderBar { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(680px, calc(100% - var(--side-w, 340px) - 40px));
+  background: rgba(20,16,4,.96); border: 1px solid #c79a2e; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f5e9c8;
+  box-shadow: 0 4px 14px rgba(0,0,0,.7); display: flex; gap: 10px; align-items: center; }
+#orderBar[hidden] { display: none; }
+#orderBar .ob-btns { display: flex; gap: 6px; margin-left: auto; }
+#adminBanner { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(680px, calc(100% - var(--side-w, 340px) - 40px));
+  background: rgba(20,16,4,.96); border: 1px solid #c79a2e; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f5e9c8;
+  box-shadow: 0 4px 14px rgba(0,0,0,.7); }
+#adminBanner[hidden] { display: none; }
+/* v13: 軍隊マーカーの状態ラベルと支部・本部アイコン */
+.army-state { position: absolute; left: 50%; transform: translateX(-50%); bottom: -15px; white-space: nowrap; font-size: 9px; font-weight: 700;
+  background: rgba(5,6,7,.85); border: 1px solid #c79a2e; color: #f2d27a; border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.army-state.standby { border-color: #3aa36b; color: #8fe3b6; }
+.army-state.occupying { border-color: #e36a5e; color: #ffb3ab; }
+.branch-icon { font-size: 15px; line-height: 1; text-shadow: 0 0 4px #000, 0 1px 2px #000; cursor: default; }
+.branch-name { position: absolute; left: 50%; transform: translateX(-50%); top: 16px; white-space: nowrap; font-size: 9px; color: #e8ecf0;
+  text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+.hq-icon { font-size: 22px; line-height: 1; text-shadow: 0 0 6px #000, 0 1px 3px #000; }
+.merge-icon { font-size: 20px; line-height: 1; text-shadow: 0 0 6px #000; }
+.state-chip { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 3px; padding: 1px 5px; border: 1px solid #555; color: #cfd6dd; }
+.state-chip.muster { border-color: #c79a2e; color: #f2d27a; }
+.state-chip.standby { border-color: #3aa36b; color: #8fe3b6; }
+.state-chip.moving { border-color: #4d86c9; color: #a9ccf5; }
+.state-chip.occupying { border-color: #e36a5e; color: #ffb3ab; }
+.branch-card { border: 1px solid #3a4047; border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; background: rgba(255,255,255,.03); }
+.branch-card h3 { font-size: 13px; margin: 0 0 4px; color: #f2d27a; }
+.armyB-card { border-top: 1px dashed #3a4047; padding: 6px 0 2px; margin-top: 6px; }
   /* ===== 上部ボタン (v11): 地図エリアの横幅いっぱいに4等分 ===== */
-  #mapSwitcher { position: absolute; top: 0; left: 0; right: 340px; z-index: 10; display: flex; gap: 0; }
+  #mapSwitcher { position: absolute; top: 0; left: 0; right: var(--side-w, 340px); z-index: 10; display: flex; gap: 0; }
   #mapSwitcher button { flex: 1 1 0; height: 46px; font-size: 15px; font-weight: 700; border-radius: 0; cursor: pointer; }
   #mapSwitcher button.active { background: linear-gradient(180deg, #f2d27a 0%, #c79a2e 46%, #8a6612 52%, #b98a22 100%); color: #1b1304; text-shadow: 0 1px 0 rgba(255,255,255,.4); }
-  body.xi.investment-layout #mapSwitcher { left: 340px; right: 0; }
+  body.xi.investment-layout #mapSwitcher { left: var(--side-w, 340px); right: 0; }
   /* 設定パネル: 上部バーのすぐ下に開く。今後ON/OFF項目が増えたらここに足す */
-  #settingsPanel { position: absolute; top: 46px; left: 0; right: 340px; z-index: 10; padding: 10px 14px;
+  #settingsPanel { position: absolute; top: 46px; left: 0; right: var(--side-w, 340px); z-index: 10; padding: 10px 14px;
     background: rgba(13,15,18,.95); border-bottom: 1px solid #3a4047; box-shadow: 0 4px 10px rgba(0,0,0,.6); }
   #settingsPanel[hidden] { display: none; }
   #settingsPanel label { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 5px 0; cursor: pointer; }
@@ -215,21 +259,74 @@ body.xi.investment-layout #mapSwitcher {
     #mapSwitcher button { font-size: 13px; height: 42px; }
     #settingsPanel { top: 42px; }
   }
+  /* ---------- v15 UI刷新 ---------- */
+  body { font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif; }
+  h1, h2, summary, .name, #mapSwitcher button { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; letter-spacing: .02em; }
+  .lucide { width: 15px; height: 15px; vertical-align: -2px; stroke-width: 2.2; }
+  #mapSwitcher #settingsBtn { flex: 0 0 46px; padding: 0; }
+  #alert { top: 50%; transform: translate(-50%, -50%); flex-direction: column; align-items: stretch; text-align: center; max-width: min(520px, calc(100% - 380px)); box-shadow: 0 0 0 100vmax rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.35); }
+  #alert .alert-btns { justify-content: center; }
+  #alert::before { align-self: center; }
+  #orderBar { top: 50%; transform: translate(-50%, -50%); background: linear-gradient(180deg, #f7e08a, #d9a92e); color: #241a02; border: 2px solid #8a6612; font-weight: 700; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.7); }
+  #tab-orders { border-color: #8a6612; background: linear-gradient(180deg, rgba(199,154,46,.14), rgba(16,14,8,.55)); }
+  #tab-orders > summary { color: #f2d27a; }
+  #warningModal .modal-box { border: 2px solid #c4453b; }
+  #warningModal h2 { color: #ff8a7d; }
+  #dlg.result .dlg-box { border-color: #c79a2e; }
+  #dlg.result .dlg-box h2 { color: #f2d27a; }
+  #dlgD h2 { font-size: 13px; margin: 12px 0 4px; color: #aeb6bf; }
+  #settingsPanel { position: fixed; inset: 0; top: 0; right: 0; z-index: 1200; padding: 0; background: rgba(4,5,7,.9); display: flex; align-items: center; justify-content: center; }
+  #settingsPanel[hidden] { display: none; }
+  #settingsPanel .set-box { width: min(520px, calc(100% - 32px)); max-height: 86vh; overflow-y: auto; padding: 22px; border: 1px solid #3a4047; border-radius: 10px; background: linear-gradient(180deg, #191d22, #0d0f12); box-shadow: 0 16px 50px rgba(0,0,0,.85); }
+  #settingsPanel h2 { margin: 0 0 6px; font-size: 17px; color: #f1f3f5; }
+  #settingsPanel h3 { font-size: 13px; margin: 16px 0 4px; color: #aeb6bf; }
+  #settingsPanel label { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 5px 0; cursor: pointer; }
+  #settingsPanel input[type=checkbox] { width: 17px; height: 17px; accent-color: #c79a2e; }
+  .set-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: 11px; color: var(--muted); margin: 6px 0 0 25px; }
+  .set-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .scrollbox { max-height: 132px; overflow-y: auto; padding-right: 2px; }
+  .listbox { max-height: 176px; overflow-y: auto; }
+  .listbox.tall { max-height: 430px; }
+  .listbox .row, .scrollbox .row { line-height: 1.55; }
+  .scrollbox::-webkit-scrollbar, .listbox::-webkit-scrollbar { width: 8px; }
+  .scrollbox::-webkit-scrollbar-thumb, .listbox::-webkit-scrollbar-thumb { background: #3a4047; border-radius: 4px; }
+  .muster-ctl { display: grid; gap: 6px; margin: 2px 0 6px; }
+  .muster-pcts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .muster-pcts button, .pctgrid3 button { width: 100%; }
+  .pctgrid3 { display: grid; grid-template-columns: repeat(3, 54px); gap: 6px; }
+  .muster-go { width: 100%; padding: 6px; font-weight: 700; }
+  .muster-num input[type=number] { width: 110px; }
+  /* ---------- v17 ---------- */
+  .army-marker.mini { width: 11px !important; height: 11px !important; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.9); box-shadow: 0 0 4px rgba(0,0,0,.65); }
+  .army-marker.lucide-marker { background: transparent; border-color: transparent; box-shadow: none; border-radius: 0; }
+  .army-marker.lucide-marker svg { display: block; filter: drop-shadow(0 0 2px rgba(0,0,0,.95)) drop-shadow(0 1px 2px rgba(0,0,0,.75)); }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div id="adminMap"></div>
 <div id="mapSwitcher">
-  <button class="sm" data-map="military">軍事マップ</button>
-  <button class="sm" data-map="admin">内政マップ</button>
-  <button class="sm" data-map="investment">投資マップ</button>
-  <button class="sm" id="settingsBtn" type="button">設定</button>
+  <button class="sm" data-map="military"><i data-lucide="swords"></i> 軍事マップ</button>
+  <button class="sm" data-map="admin"><i data-lucide="landmark"></i> 内政マップ</button>
+  <button class="sm" data-map="investment"><i data-lucide="trending-up"></i> 投資マップ</button>
+  <button class="sm" data-map="agri"><i data-lucide="wheat"></i> 農業・食料市場</button>
+  <button class="sm" data-map="intel"><i data-lucide="eye"></i> 諜報</button>
+  <button class="sm" id="settingsBtn" type="button" title="設定"><i data-lucide="settings-2"></i></button>
 </div>
 <div id="settingsPanel" hidden>
-  <label><input type="checkbox" id="setN10"> 緊急輸送道路を表示</label>
-  <label><input type="checkbox" id="setMuni"> 市町村道（幅13m以上）を表示</label>
-  <div class="set-note">市町村道は細目・目立ちにくい色で表示します（初回はデータ読込に少し時間がかかります）</div>
+  <div class="set-box">
+    <h2><i data-lucide="settings-2"></i> 設定</h2>
+    <h3>表示</h3>
+    <label><input type="checkbox" id="setN10"> 緊急輸送道路を表示</label>
+    <label><input type="checkbox" id="setMuni"> 市町村道（幅13m以上）を表示</label>
+    <div class="set-note">市町村道は細目・目立ちにくい色で表示します（初回はデータ読込に少し時間がかかります）。道路表示は内政マップにも反映されます</div>
+    <label><input type="checkbox" id="setLandUse"> 用途地域を表示（内政マップ・国土数値情報）</label>
+    <div class="set-legend" id="landUseLegend" hidden><span><i style="background:#a8d08d"></i>第一種低層住居専用地域</span><span><i style="background:#c5e0a8"></i>第二種低層住居専用地域</span><span><i style="background:#7fb069"></i>第一種中高層住居専用地域</span><span><i style="background:#95c98a"></i>第二種中高層住居専用地域</span><span><i style="background:#f2e394"></i>第一種住居地域</span><span><i style="background:#eed97a"></i>第二種住居地域</span><span><i style="background:#e4c65b"></i>準住居地域</span><span><i style="background:#f2a65a"></i>近隣商業地域</span><span><i style="background:#d96c4f"></i>商業地域</span><span><i style="background:#b08968"></i>準工業地域</span><span><i style="background:#8d99ae"></i>工業地域</span><span><i style="background:#6d7f94"></i>工業専用地域</span></div>
+    <h3>警告</h3>
+    <label><input type="checkbox" id="setNoAlert"> 警告を表示しない</label>
+    <div class="set-note">宣戦布告などの警告ポップアップを出さず、ログにのみ記録します</div>
+    <div class="modal-actions" style="display:flex;justify-content:flex-end;margin-top:18px"><button class="sm" id="settingsClose">閉じる</button></div>
+  </div>
 </div>
 <div id="extra"><div id="invView"></div><div id="warView"><div id="wmap"></div><div id="warInfo"></div></div></div>
 <div id="log"><div id="logHead"><span>ログ</span><label><input type="checkbox" data-lf="p" checked>自市圏</label><label><input type="checkbox" data-lf="e" checked>敵市圏</label><label><input type="checkbox" data-lf="n" checked>中立</label></div><div id="logBody"></div></div>
@@ -237,6 +334,8 @@ body.xi.investment-layout #mapSwitcher {
 <div id="dlg"><div class="dlg-box"><h2 id="dlgT"></h2><p id="dlgM"></p><div id="dlgD"></div><div class="dlg-btns" id="dlgB"></div></div></div>
 <div id="toast"></div>
 <div id="alert" hidden><b id="alertText"></b><span class="alert-btns"><button class="sm" id="alertNo" data-act="hold">一時保留</button><button class="sm" id="alertYes" data-act="prepare">軍隊準備</button></span></div>
+<div id="orderBar" hidden><span id="orderBarText"></span><span class="ob-btns"><button class="sm" id="orderBarOk">完了</button><button class="sm" id="orderBarCancel">キャンセル</button></span></div>
+<div id="adminBanner" hidden></div>
 <div id="warningModal" role="dialog" aria-modal="true" aria-labelledby="warningTitle">
   <div class="modal-box">
     <h2 id="warningTitle">防衛能力低下の警告</h2>
@@ -251,16 +350,19 @@ body.xi.investment-layout #mapSwitcher {
   <div class="row" id="turnCtl" style="margin-top:6px"><button class="sm" data-act="turn">次のターン</button><button class="sm" data-act="auto" id="autoBtn">▶ 自動</button><select id="spd"><option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="20">×20</option></select></div>
 </div>
 <aside id="side" class="map-military">
+  <div id="sideResize" title="ドラッグで幅を調整"></div>
   <h1>全国市町村征服ゲーム</h1>
   <div id="status" class="sub"></div>
   <div style="font-size:11px;color:var(--muted)">道路データ出典：国土数値情報（国土交通省）</div>
 
   <div id="info"><h2>使い方</h2><p>最初は全町村が独立しています。地図で町村をクリックし、左下のボタンで開始する町村を決めてください。</p></div>
-  <details open id="tab-battle"><summary>戦闘</summary><div id="battle"></div></details>
-  <details id="tab-mfg"><summary>製造・建設</summary><div id="mfg"></div></details>
-  <details id="tab-med"><summary>医療・回復</summary><div id="med"></div></details>
-  <details id="tab-fin"><summary>財政・投資</summary><div><div class="row"><button class="sm" data-act="fintab" data-v="fin">財政</button><button class="sm" data-act="fintab" data-v="inv">投資</button></div><div id="finBody"></div></div></details>
-  <details id="tab-info"><summary>情報</summary><div>
+  <details open id="tab-battle"><summary><i data-lucide="swords"></i> 戦闘</summary><div id="battle"></div></details>
+  <details open id="tab-orders"><summary><i data-lucide="flag"></i> 指示命令</summary><div id="orders"></div></details>
+  <details open id="tab-branch"><summary><i data-lucide="network"></i> 統括支部</summary><div id="branchBody"></div></details>
+  <details id="tab-mfg"><summary><i data-lucide="factory"></i> 製造・建設</summary><div id="mfg"></div></details>
+  <details id="tab-med"><summary><i data-lucide="heart-pulse"></i> 医療・回復</summary><div id="med"></div></details>
+  <details id="tab-fin"><summary><i data-lucide="coins"></i> 財政・投資</summary><div><div class="row"><button class="sm" data-act="fintab" data-v="fin">財政</button><button class="sm" data-act="fintab" data-v="inv">投資</button></div><div id="finBody"></div></div></details>
+  <details id="tab-info"><summary><i data-lucide="info"></i> 情報</summary><div>
   <details open><summary>外交</summary><div id="diplo"></div></details>
   <details><summary>戦闘</summary><div id="infoWar"></div></details>
   <details><summary>ステータス</summary><div id="infoStat"></div></details>
@@ -295,6 +397,8 @@ body.xi.investment-layout #mapSwitcher {
   </div>
 </div></details>
   </div></details>
+  <div id="tab-agri"><h2><i data-lucide="wheat"></i> 農業・食料市場</h2><p class="sub">このタブは今後のシステム追加用です。現在はまだ内容がありません。</p></div>
+  <div id="tab-intel"><h2><i data-lucide="eye"></i> 諜報</h2><p class="sub">このタブは今後のシステム追加用です。現在はまだ内容がありません。</p></div>
 </aside>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -333,7 +437,7 @@ const METRICS = {
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
+  style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
   center: [138.0, 36.1],
   zoom: 7,
   attributionControl: false
@@ -343,7 +447,7 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-le
 // 内政マップ（軍事マップとは独立）
 const adminMap = new maplibregl.Map({
   container: 'adminMap',
-  style: { version: 8, sources: {}, layers: [{ id: 'admin-bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
+  style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'admin-bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
   center: [138.0, 36.1],
   zoom: 7,
   pitch: 45,
@@ -367,7 +471,7 @@ function updateAdminMap() {
       id: 'admin-fill',
       type: 'fill',
       source: 'admin-municipalities',
-      paint: { 'fill-color': '#668b9e', 'fill-opacity': 0.75 }
+      paint: { 'fill-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#f2d27a', ['boolean', ['feature-state', 'elig'], false], '#e8c45a', ['coalesce', ['feature-state', 'own'], '#668b9e']], 'fill-opacity': 0.75 }
     });
     adminMap.addLayer({
       id: 'admin-line',
@@ -378,6 +482,64 @@ function updateAdminMap() {
     const b = bbox(geo);
     adminMap.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 30, duration: 0 });
   }
+  updateAdminStates();
+  ensureAdminRoads();
+  if (landUseOn) ensureLandUse();
+}
+
+/* ---------- v15: 内政マップの追加表示(勢力範囲・支部範囲・設置可能・道路・用途地域) ---------- */
+let adminBranchMarkers = [], landUseOn = false, landUseLoaded = false;
+let adminRangeSel = null;   // v27: 統括範囲は選択中の支部・本部だけ表示する
+function updateAdminStates() {
+  if (!geo || !adminMap.getSource('admin-municipalities')) return;
+  const elig = new Set(started ? eligibleBranchTowns(PLAYER) : []);
+  for (const c in owner) adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, { own: colorOf(owner[c]), elig: elig.has(c) });
+  // 支部ごとの指示範囲(全勢力)を重ねる
+  const byCode = {}; geo.features.forEach((f) => { byCode[f.properties.__code] = f; });
+  const feats = [];
+  branches.filter((br) => br.id === adminRangeSel).forEach((br) => { branchRange(br.code).forEach((c) => { const f = byCode[c]; if (f) feats.push({ type: 'Feature', properties: { col: colorOf(br.fac) }, geometry: f.geometry }); }); });   // v27: 選択中の支部・本部の範囲だけ
+  if (!adminMap.getSource('admin-ranges')) {
+    adminMap.addSource('admin-ranges', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
+    adminMap.addLayer({ id: 'admin-ranges-fill', type: 'fill', source: 'admin-ranges', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0.34 } });
+    adminMap.addLayer({ id: 'admin-ranges-line', type: 'line', source: 'admin-ranges', paint: { 'line-color': ['get', 'col'], 'line-width': 2.8, 'line-opacity': 1 } });
+  } else adminMap.getSource('admin-ranges').setData({ type: 'FeatureCollection', features: feats });
+  ensureBranchLayer(adminMap, 'abranches');
+}
+async function ensureAdminRoads() {   // 内政マップにも道路を表示(設定の表示ON/OFFと連動)
+  try {
+    if (!adminMap.getSource('admin-n10')) {
+      const r = await fetch('./N10_2024/n10_emergency_transport_roads_10m.geojson'); if (!r.ok) return;
+      adminMap.addSource('admin-n10', { type: 'geojson', data: await r.json() });
+      adminMap.addLayer({ id: 'admin-n10-line', type: 'line', source: 'admin-n10', paint: { 'line-color': '#c9a227', 'line-width': 1.5, 'line-opacity': 0.85 } });
+    }
+    if (!adminMap.getSource('admin-muni')) {
+      const r = await fetch('./municipal_roads_display.geojson'); if (!r.ok) return;
+      adminMap.addSource('admin-muni', { type: 'geojson', data: await r.json() });
+      adminMap.addLayer({ id: 'admin-muni-line', type: 'line', source: 'admin-muni', paint: { 'line-color': '#79828e', 'line-width': 0.8, 'line-opacity': 0.5 } }, 'admin-n10-line');
+    }
+  } catch (e) { /* 道路データが無ければ表示しない */ }
+  applyAdminRoadVis();
+}
+function applyAdminRoadVis() {
+  const n10 = $('setN10'), muni = $('setMuni');
+  if (adminMap.getLayer('admin-n10-line')) adminMap.setLayoutProperty('admin-n10-line', 'visibility', n10 && n10.checked ? 'visible' : 'none');
+  if (adminMap.getLayer('admin-muni-line')) adminMap.setLayoutProperty('admin-muni-line', 'visibility', muni && muni.checked ? 'visible' : 'none');
+}
+const LANDUSE_COL = { 1: '#a8d08d', 2: '#c5e0a8', 3: '#7fb069', 4: '#95c98a', 5: '#f2e394', 6: '#eed97a', 7: '#e4c65b', 8: '#f2a65a', 9: '#d96c4f', 10: '#b08968', 11: '#8d99ae', 12: '#6d7f94' };
+const LANDUSE_NAME = { 1: '第一種低層住居専用地域', 2: '第二種低層住居専用地域', 3: '第一種中高層住居専用地域', 4: '第二種中高層住居専用地域', 5: '第一種住居地域', 6: '第二種住居地域', 7: '準住居地域', 8: '近隣商業地域', 9: '商業地域', 10: '準工業地域', 11: '工業地域', 12: '工業専用地域' };
+async function ensureLandUse() {   // 用途地域(国土数値情報 A29)を内政マップに表示
+  if (landUseLoaded) { if (adminMap.getLayer('admin-landuse')) adminMap.setLayoutProperty('admin-landuse', 'visibility', 'visible'); return; }
+  try {
+    const r = await fetch('./landuse_zones.geojson');
+    if (!r.ok) { toast('用途地域データ(landuse_zones.geojson)が見つかりません'); return; }
+    const data = await r.json();
+    if (!adminMap.getSource('admin-landuse')) {
+      adminMap.addSource('admin-landuse', { type: 'geojson', data });
+      adminMap.addLayer({ id: 'admin-landuse', type: 'fill', source: 'admin-landuse',
+        paint: { 'fill-color': ['match', ['get', 'c'], 1, LANDUSE_COL[1], 2, LANDUSE_COL[2], 3, LANDUSE_COL[3], 4, LANDUSE_COL[4], 5, LANDUSE_COL[5], 6, LANDUSE_COL[6], 7, LANDUSE_COL[7], 8, LANDUSE_COL[8], 9, LANDUSE_COL[9], 10, LANDUSE_COL[10], 11, LANDUSE_COL[11], 12, LANDUSE_COL[12], '#888888'], 'fill-opacity': 0.5 } }, 'admin-line');
+    } else adminMap.getSource('admin-landuse').setData(data);
+    landUseLoaded = true;
+  } catch (e) { toast('用途地域データを読み込めませんでした'); }
 }
 
 adminMap.on('load', updateAdminMap);
@@ -471,6 +633,16 @@ $('settingsBtn').addEventListener('click', () => {
   panel.hidden = !panel.hidden;
   $('settingsBtn').classList.toggle('active', !panel.hidden);
 });
+$('settingsClose').addEventListener('click', () => { $('settingsPanel').hidden = true; $('settingsBtn').classList.remove('active'); });
+$('setNoAlert').addEventListener('change', (e) => { suppressAlerts = e.target.checked; if (suppressAlerts) { alerts = []; cur = null; $('alert').hidden = true; } });
+$('setLandUse').addEventListener('change', (e) => {
+  landUseOn = e.target.checked;
+  $('landUseLegend').hidden = !landUseOn;
+  if (landUseOn) { setMapMode('admin'); ensureLandUse(); }
+  else if (adminMap.getLayer('admin-landuse')) adminMap.setLayoutProperty('admin-landuse', 'visibility', 'none');
+});
+$('setN10').addEventListener('change', applyAdminRoadVis);
+$('setMuni').addEventListener('change', applyAdminRoadVis);
 
 $('setN10').addEventListener('change', async (e) => {
   const box = e.target;
@@ -816,42 +988,108 @@ const members = (f) => (ownerIndex()[f] || []).slice();
 const mine = () => members(PLAYER);
 const power = (f) => sum('combat_pool', members(f)) || 1;
 const hash = (str) => [...str].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-const NPC_PAL = ['#34597f', '#2f6d5d', '#5f4a7e', '#565d68'];  // NPC用の4色(自勢力は金色)
+const NPC_PAL = ['#4e79a7', '#5da5a0', '#59a14f', '#7570b3', '#b07aa1', '#6e7787', '#96613f'];   // v30: 全体で調和するよう明度・彩度を揃えた7色に調整  // v15: NPC用の5色(自勢力は金色)。4色では塗り分け切れない場合があるため同トーンの色を追加
 let fcol = {};
 function makeFactionPalette() { fcol = {}; }
 // 隣接する勢力どうしが同じ色にならないよう、バックトラックで色を割り当てる(前回の色をなるべく維持)
+// v18: 地図上で実際に接して見える自治体同士(共有頂点ベース)を隣接として色割り当てに使う。
+// 道路接続が無くても境界が接していれば同色にしないための措置。
+let visualAdj = null;
+function buildVisualAdj() {
+  visualAdj = new Map();
+  if (!geo) return;
+  const vmap = new Map();
+  geo.features.forEach((f) => {
+    const c = f.properties.__code; if (!c || !f.geometry) return;
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : (f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []);
+    const seen = new Set();
+    polys.forEach((p) => p.forEach((ring) => ring.forEach((pt) => {
+      const k = pt[0].toFixed(3) + ',' + pt[1].toFixed(3);
+      if (seen.has(k)) return; seen.add(k);
+      if (!vmap.has(k)) vmap.set(k, []);
+      vmap.get(k).push(c);
+    })));
+  });
+  vmap.forEach((cs) => {
+    if (cs.length < 2) return;
+    cs.forEach((a) => cs.forEach((b) => {
+      if (a === b) return;
+      if (!visualAdj.has(a)) visualAdj.set(a, new Set());
+      visualAdj.get(a).add(b);
+    }));
+  });
+}
+let colorSig = '';
 function assignColors() {
+  // v18: 所有状況が変わっていなければ再計算しない(ターン処理の高速化)
+  const sig = Object.keys(owner).map((c) => owner[c]).join(',');
+  if (sig === colorSig && Object.keys(fcol).length) return;
+  colorSig = sig;
+  if (!visualAdj) buildVisualAdj();
   const fs = [...new Set(Object.values(owner))].filter((f) => f !== PLAYER), nb = {};
   fs.forEach((f) => { nb[f] = new Set(); });
-  Object.keys(owner).forEach((c) => (N[c] || []).forEach((d) => {
+  const link = (c, d) => {
     const a = owner[c], b = owner[d];
-    if (a !== b && a !== PLAYER && b !== PLAYER) nb[a].add(b);
-  }));
-  fs.sort((a, b) => nb[b].size - nb[a].size);
-  const col = {}; let steps = 0;
-  const go = (i) => {
-    if (i === fs.length) return true;
-    if (++steps > 20000) return false;
-    const f = fs[i], pref = fcol[f] ?? hash(f) % NPC_PAL.length;
-    for (let t = 0; t < NPC_PAL.length; t++) {
-      const k = (pref + t) % NPC_PAL.length;
-      if ([...nb[f]].every((g) => col[g] !== k)) { col[f] = k; if (go(i + 1)) return true; delete col[f]; }
-    }
-    return false;
+    if (a && b && a !== b && a !== PLAYER && b !== PLAYER) { nb[a].add(b); nb[b].add(a); }
   };
-  if (!go(0)) fs.forEach((f) => {  // 万一4色で解けなかったときの保険(衝突が最も少ない色)
-    const cnt = NPC_PAL.map((_, k) => [...nb[f]].filter((g) => col[g] === k).length);
-    col[f] = cnt.indexOf(Math.min(...cnt));
+  Object.keys(owner).forEach((c) => {
+    (N[c] || []).forEach((d) => link(c, d));
+    if (visualAdj && visualAdj.has(c)) visualAdj.get(c).forEach((d) => link(c, d));
   });
-  fcol = col;
+  const K = NPC_PAL.length, col = {}, usage = new Array(K).fill(0);
+  // v18: 隣接数の多い勢力から一巡で決める貪欲法(旧DSATURの全走査は勢力数が多い序盤に重かった)。
+  // 競合しない色の中で使用数が最少のものを選び、5色を均等に使う(前回の色が同程度に空いていれば維持)
+  const order = fs.slice().sort((a, b) => nb[b].size - nb[a].size);
+  order.forEach((f) => {
+    const usedByNb = new Set([...nb[f]].map((g) => col[g]).filter((x) => x !== undefined));
+    let cand = [...Array(K).keys()].filter((k) => !usedByNb.has(k));
+    if (!cand.length) cand = [...Array(K).keys()];
+    const minUse = Math.min(...cand.map((k) => usage[k]));
+    cand = cand.filter((k) => usage[k] <= minUse + 1);
+    const pref = fcol[f];
+    col[f] = (pref !== undefined && cand.includes(pref)) ? pref : cand.reduce((a, b) => usage[a] <= usage[b] ? a : b);
+    usage[col[f]]++;
+  });
+  // 稀に残る同色隣接は min-conflicts で修復する(局所解にはノイズで脱出する)
+  const badOf = (f) => [...nb[f]].filter((g) => col[g] === col[f]).length;
+  for (let it = 0; it < 1500; it++) {
+    const bad = fs.filter((f) => badOf(f) > 0);
+    if (!bad.length) break;
+    const f = bad[Math.floor(Math.random() * bad.length)];
+    let bestK = col[f], bestBad = badOf(f);
+    for (let k = 0; k < K; k++) {
+      if (k === col[f]) continue;
+      const save = col[f]; col[f] = k;
+      const nb2 = badOf(f);
+      if (nb2 < bestBad) { bestBad = nb2; bestK = k; }
+      col[f] = save;
+    }
+    if (bestK === col[f] || Math.random() < 0.12) bestK = Math.floor(Math.random() * K);   // 行き詰まったらランダムに動く
+    if (bestK !== col[f]) { usage[col[f]]--; col[f] = bestK; usage[bestK]++; }
+  }
+  fs.forEach((f) => { fcol[f] = col[f]; });
 }
 const colorOf = (f) => (f === PLAYER ? '#94702a' : NPC_PAL[fcol[f] ?? hash(f) % NPC_PAL.length]);
+let countryOf = {}, usedCountries = new Set();   // v17: 20自治体超で国名になる
 const fname = (f) => {
   if (f === PLAYER) return '自勢力';
   if (cfg.blocNames && cfg.blocNames[f]) return cfg.blocNames[f];
+  if (countryOf[f]) return countryOf[f];
   const m = members(f).sort((a, b) => attr1(b) - attr1(a));
   return m.length ? names[m[0]] + (m.length > 1 ? '圏' : '') : '(消滅した勢力)';
 };
+const COUNTRY_NAMES = ['アストリア連合国', 'ヴェルディア王国', 'セレスティア共和国', 'ノヴァ帝国', 'ハルモニア連合国', 'エルドラド王国', 'ミストラル共和国', 'ガレリア公国', 'オリオン合衆国', 'テルミナ連合国', 'サンクト帝国', 'リュミエール王国', 'カルディア共和国', 'ゼフィール連合国', 'アルカディア公国', 'ヴァルハラ帝国', 'ソレイユ王国', 'ネビュラ共和国', 'イグニス連合国', 'フローリア王国', 'グランツ公国', 'アエテル帝国', 'ルナリア共和国', 'ドラコニア連合国'];
+function updateCountryNames() {   // v17: 所持自治体が20を超えた勢力は、市圏名から国名に改名する(なるべく重複しない)
+  facs().forEach((f) => {
+    if (f === PLAYER || countryOf[f]) return;
+    if (members(f).length > 20) {
+      const rest = COUNTRY_NAMES.filter((n) => !usedCountries.has(n));
+      const nm = rest.length ? rest[Math.floor(Math.random() * rest.length)] : COUNTRY_NAMES[Math.floor(Math.random() * COUNTRY_NAMES.length)];
+      countryOf[f] = nm; usedCountries.add(nm);
+      if (started) note(`大勢力が拡大し、${nm}と名乗るようになった`, 'n');
+    }
+  });
+}
 const attr1 = (c) => (attrFile && attrFile[c] && attrFile[c].combat_pool) || 0;
 const lab = (c) => names[c] + (former[c] ? `(旧${former[c]})` : members(owner[c]).length > 1 ? `(${fname(owner[c])})` : '');   // 占領された町村は ○○(旧△△)
 // 隣接しているだけでは敵ではない。宣戦布告で rel[f] を '敵対' にした勢力だけが敵。
@@ -872,6 +1110,7 @@ const isFoe = (c) => started && owner[c] && owner[c] !== PLAYER && rel[owner[c]]
 
 let fsCache = {};   // 直前に地図へ送った色(変わった町村だけ更新する)
 function refreshColors() {
+  if (deferRender > 0) { pendingRender = true; return; }   // v19: 同上
   assignColors(); ensureOverlays(); updateOcc();
   for (const c in owner) {
     const st = { own: colorOf(owner[c]), foe: started && owner[c] !== PLAYER && rel[owner[c]] === '敵対' }, key = st.own + '|' + st.foe;
@@ -882,21 +1121,24 @@ function refreshColors() {
 
 function initGame() {
   clearInterval(timer); timer = null;
-  OCC_TURNS = cfg.occTurns ?? 3; DECLARE_CHANCE = cfg.declareChance ?? 0.05; fsCache = {};
+  OCC_TURNS = cfg.occTurns ?? 3; DECLARE_CHANCE = cfg.declareChance ?? 0.012; fsCache = {};
   owner = mkOwner(); ops = []; npcOps = []; jobs = []; rel = {}; target = null; troops = 0; started = false; turn = 0; news = ''; pendingDeploy = null;
-  npcWars = new Set(); occ = {}; pacts = []; aid = []; encT = null; encSel = new Set(); pendingEnc = null; dead = 0; injured = 0; busy = false; battleQ = []; battleCur = null; former = {}; stats = { won: 0, fought: 0, maxTerr: 1 }; over = false; hideDlg(); funds = {}; initialIncome = 0; inv = {}; eff = {}; weapons = 0; home = null; capitals = {}; railTowns = new Set(); alloc = {}; factories = []; wstock = {}; fLost = 0; lastFl = null; setExtra(null); trust = {}; pactSel = PLAYER; logs = []; alerts = []; cur = null; prevView = null; cenCache = {}; $('alert').hidden = true;
+  npcWars = new Set(); occ = {}; countryOf = {}; usedCountries = new Set(); pacts = []; aid = []; encT = null; encSel = new Set(); pendingEnc = null; dead = 0; injured = 0; busy = false; battleQ = []; battleCur = null; former = {}; stats = { won: 0, fought: 0, maxTerr: 1 }; over = false; hideDlg(); funds = {}; initialIncome = 0; inv = {}; eff = {}; weapons = 0; home = null; capitals = {}; railTowns = new Set(); alloc = {}; factories = []; wstock = {}; fLost = 0; lastFl = null; setExtra(null); trust = {}; pactSel = PLAYER; logs = []; alerts = []; cur = null; prevView = null; cenCache = {}; $('alert').hidden = true;
   geo.features.forEach((f) => { owner[f.properties.__code] = (cfg.blocs && cfg.blocs[f.properties.__code]) || f.properties.__code; });   // 連合国があればその勢力、なければ町村ごとに独立  // 全町村が独立
   // 各勢力の中央市圏を開始時点の combat_pool 最大自治体として固定
   Object.keys(ownerIndex()).forEach((f) => {
     const m = members(f);
     if (m.length) capitals[f] = m.reduce((a, b) => attr1(a) >= attr1(b) ? a : b);
   });
+  resetBranchSystem();
   refreshColors(); buildLabels(); renderGame(); renderLog();
 }
 
 function nextTurn() {
   if (!started || busy || over) return;
   turn++;
+  turnReport = { wars: [], battles: [] };   // v15
+  facs().filter((f) => f !== PLAYER && members(f).length).forEach((f) => { if (!over) tryBuyNpcHq(f); });   // v16: 本部設置を最優先
   eff = { ...inv };   // 投資の効果は、購入の次のターンから
   facs().forEach((f) => { funds[f] = (funds[f] || 0) + incomeOf(f); });   // 1ターンの収入=年間の地方税歳入÷50
   factories.forEach((f) => {   // 工場:建設(建設従業者が多いほど早い) → 稼働。戦火が収まれば停止中の工場も再稼働
@@ -944,12 +1186,17 @@ function nextTurn() {
 
   // 自勢力と接する勢力:中立なら一定確率で宣戦布告してくる。敵対中なら自勢力へ軍を差し向ける。
   const adjF = [...new Set(mine().flatMap((a) => (N[a] || []).filter((b) => canReach(a, b)).map((b) => owner[b])))].filter((f) => f && f !== PLAYER);
+  let declaredThisTurn = false;   // v18: 宣戦布告は1ターンに最大1件まで+序盤猶予+クールダウンで展開を遅くする
   adjF.forEach((f) => {
+    if (!eff.hq) return;   // v14: プレイヤーが統括本部を解放するまで、NPCは宣戦布告も自勢力への侵攻もしない(初手の無法地帯化を防ぐ)
     if (rel[f] === '協力' || inPact(PLAYER, f)) return;
     if (rel[f] !== '敵対') {
+      if (declaredThisTurn || turn < 6 || turn - lastDeclareTurn < 3) return;
       if (Math.random() >= DECLARE_CHANCE) return;
+      declaredThisTurn = true; lastDeclareTurn = turn;
       rel[f] = '敵対';
       const nm = fname(f);
+      if (turnReport) turnReport.wars.push({ fac: f, name: nm, power: power(f) });
       note(`${nm}が自勢力に宣戦布告`, 'e'); raiseAlert(f, nm);
       return;
     }
@@ -959,21 +1206,10 @@ function nextTurn() {
       if (owner[b] !== PLAYER || !canReach(a, b)) return;
       const d = dist(cen(a), cen(b)); if (!best || d < best[2]) best = [a, b, d];
     }));
-    if (best) { const n = npcSize(best[0], NPC.attack); if (n >= 20) launch(newArmy('npc', best[0], best[1], n, f)); }
+    // v21: 直接出兵は廃止。NPCの攻撃は統括支部経由(本部設置→集結→集結完了→移動)でのみ行う
   });
 
-  // それ以外のNPC同士の動き(見た目だけ。占領や戦闘結果はまだ出ない)
-  if (npcOps.filter((o) => !o.arrived).length < 8 && Math.random() < 0.65) {
-    const fs2 = [...new Set(Object.values(owner))].filter((f) => f !== PLAYER && members(f).length);
-    const f = fs2[Math.floor(Math.random() * fs2.length)];
-    const ms0 = f ? members(f).filter((c) => !occ[c]) : [], from = ms0[Math.floor(Math.random() * ms0.length)];
-    const dests = from ? (N[from] || []).filter((c) => canReach(from, c) && owner[c] && owner[c] !== f && owner[c] !== PLAYER && !inPact(f, owner[c])) : [];
-    if (dests.length) {
-      const to = dests[Math.floor(Math.random() * dests.length)], g = owner[to], key = [f, g].sort().join('|');
-      if (!npcWars.has(key)) { npcWars.add(key); note(`${fname(f)}が${fname(g)}に宣戦布告`); }
-      { const n = npcSize(from, NPC.wander[0] + Math.random() * (NPC.wander[1] - NPC.wander[0])); if (n >= 20) launch(newArmy('npc', from, to, n, f)); }
-    }
-  }
+  // v22: NPC同士の放浪宣戦(ログだけの宣戦布告)は廃止。NPCの戦争は統括支部経由の実際の侵攻でのみ起こる
   while (npcOps.length > 24) npcOps.splice(Math.max(0, npcOps.findIndex((o) => o.arrived)), 1);
   if (started && !busy && !over && Math.random() < 0.05) {   // 隣接するNPCが協定を提案してくる(プレイヤーはボタンで受諾・拒否)
     const f = pick(adjFacs(PLAYER).filter((g) => g !== PLAYER && members(g).length && !inPact(PLAYER, g) && canPact(PLAYER, g)));
@@ -983,7 +1219,25 @@ function nextTurn() {
         [['受諾', () => { hideDlg(); funds[f] = (funds[f] || 0) - amt; funds[PLAYER] = (funds[PLAYER] || 0) + amt; pacts.push({ type: kind, m: [PLAYER, f], end: turn + n }); note(`${fname(f)}の${PN[kind]}(${n}ターン)を受諾。${fmtM(amt)}を受け取った`, 'p'); refreshColors(); renderGame(); }, 'red'], ['拒否', () => { hideDlg(); note(`${fname(f)}の協定の提案を拒否`, 'p'); renderGame(); }]], 'war');
     }
   }
+  branchTurn();
   refreshColors(); renderGame();
+  if (turnReport && !timer) pendingReportData = turnReport;   // v30: 毎ターン表示(自動進行中は止めないよう除く)
+  turnReport = null;
+  maybeShowReport();
+}
+
+// v15: ターン終了リザルト画面(宣戦布告・交戦の通知、交戦履歴、交戦方法の一括指定)
+function maybeShowReport() {
+  if (!pendingReportData || busy || cur || battleCur) return;
+  const rp = pendingReportData; pendingReportData = null;
+  const pw = Math.max(1, power(PLAYER));
+  const warHtml = '<h2>宣戦布告</h2>' + (rp.wars.length ? rp.wars.map((w) => { const r = w.power / pw; return `<div class="row"><span>${w.name} が宣戦布告</span><b>総戦力 ${fmt(w.power)}人</b></div><div class="row"><span>自勢力との比較</span><b style="color:${r > 1.2 ? '#ff8a7d' : r < 0.8 ? '#6fd39a' : '#e8b93a'}">${r >= 1 ? '自勢力の約' + r.toFixed(1) + '倍の強さ' : '自勢力の約' + Math.round(r * 100) + '%の強さ'}</b></div>`; }).join('') : '<div class="row"><span>このターンに受けた宣戦布告はありません</span></div>');
+  const batHtml = '<h2>交戦</h2>' + (rp.battles.length ? rp.battles.map((b) => `<div class="row"><span>${b.a} と ${b.b} が衝突${b.place ? '(' + b.place + ')' : ''}</span><b>${b.playerWon === null ? '双方撤退' : b.playerWon ? '勝利' : '敗北'}</b></div>`).join('') : '<div class="row"><span>このターンの交戦はありません</span></div>');
+  const hist = battleHistory.slice(-8).reverse();
+  const histHtml = hist.length ? '<h2>今までの交戦情報</h2>' + hist.map((b) => `<div class="row"><span>T${b.turn} ${b.a} vs ${b.b}${b.place ? '(' + b.place + ')' : ''}</span><b>${b.playerWon === null ? '双方撤退' : b.playerWon ? '勝利' : '敗北'}</b></div>`).join('') : '';
+  const modeHtml = `<h2>交戦方法の一括指定</h2><div class="row"><span>今後の交戦ダイアログの初期選択</span><select id="bulkMode"><option value="norm">通常戦闘</option><option value="anni">殲滅戦闘</option><option value="retreat">撤退</option></select></div>`;
+  showDlg(`ターン${turn} 結果`, 'このターンの主な出来事です', warHtml + batHtml + histHtml + modeHtml, [['確認', () => { const s = $('bulkMode'); if (s) defaultMode = s.value; hideDlg(); }]], 'result');
+  const s = $('bulkMode'); if (s) s.value = defaultMode;
 }
 
 /* ---------- 町村名ラベル(重要な町村だけ、拡大すると増える) ---------- */
@@ -1015,12 +1269,8 @@ function buildLabels() {
     el.className = 'lbl' + (bigSet.has(p.__code) ? ' big' : '');
     el.textContent = p.__name;
 
-    const marker = new maplibregl.Marker({
-      element: el, anchor: 'center'
-    }).setLngLat(ll);
-
-    labels.push({
-      el, marker, ll, on: false,
+    labels.push({   // v22: マーカーは初回表示時に遅延生成する(起動時の負荷削減)
+      el, marker: null, ll, on: false,
       force: Math.max(0, Number(p.__force) || 0)
     });
   });
@@ -1039,7 +1289,11 @@ function updateLabels() {
 
   const cells = new Map();
 
+  const vb = map.getBounds(), vpad = 0.6;   // v22: 画面外のラベルは投影計算の前に除外する
+  const vx0 = vb.getWest() - (vb.getEast() - vb.getWest()) * vpad, vx1 = vb.getEast() + (vb.getEast() - vb.getWest()) * vpad;
+  const vy0 = vb.getSouth() - (vb.getNorth() - vb.getSouth()) * vpad, vy1 = vb.getNorth() + (vb.getNorth() - vb.getSouth()) * vpad;
   labels.forEach((l) => {
+    if (l.ll[0] < vx0 || l.ll[0] > vx1 || l.ll[1] < vy0 || l.ll[1] > vy1) { if (l.on) { l.marker.remove(); l.on = false; } return; }
     const p = map.project(l.ll);
     if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return;
 
@@ -1055,12 +1309,15 @@ function updateLabels() {
   const candidates = [...cells.values()]
     .sort((a, b) => b.force - a.force);
   const selected = [];
-
+  const selGrid = new Map();   // v21: 選択済みラベルを格子で引く(全件比較をやめて軽量化)
   candidates.forEach((c) => {
-    const separated = selected.every((s) =>
-      Math.hypot(c.x - s.x, c.y - s.y) >= minDistance
-    );
-    if (separated) selected.push(c);
+    const gx = Math.floor(c.x / minDistance), gy = Math.floor(c.y / minDistance);
+    let separated = true;
+    for (let ix = gx - 1; ix <= gx + 1 && separated; ix++) for (let iy = gy - 1; iy <= gy + 1 && separated; iy++) {
+      const arr = selGrid.get(ix + ',' + iy); if (!arr) continue;
+      for (const s of arr) { if (Math.hypot(c.x - s.x, c.y - s.y) < minDistance) { separated = false; break; } }
+    }
+    if (separated) { selected.push(c); const k = gx + ',' + gy; if (!selGrid.has(k)) selGrid.set(k, []); selGrid.get(k).push(c); }
   });
 
   const visible = new Set(selected.map((c) => c.label));
@@ -1068,6 +1325,7 @@ function updateLabels() {
   labels.forEach((l) => {
     const show = visible.has(l);
     if (show && !l.on) {
+      if (!l.marker) l.marker = new maplibregl.Marker({ element: l.el, anchor: 'center' }).setLngLat(l.ll);
       l.marker.addTo(map);
       l.on = true;
     } else if (!show && l.on) {
@@ -1077,13 +1335,21 @@ function updateLabels() {
   });
 }
 
-map.on('zoom', updateLabels);
+let labelTimer = 0;   // v20: ズーム中のラベル再計算を間引く(軽量化)
+function updateLabelsThrottled() { if (labelTimer) return; labelTimer = setTimeout(() => { labelTimer = 0; updateLabels(); }, 120); }
+map.on('zoom', updateLabelsThrottled);
 map.on('moveend', updateLabels);
+map.on('zoomend', () => { updateArmyMarkers(); renderBranchMarkers(); });   // v20: ズーム段階で軍マーカーの表示を切り替える
+map.on('moveend', () => { updateArmyMarkers(); renderBranchMarkers(); });   // v21: 画面外の軍マーカーは出さない(軽量化)
 
 /* ---------- 距離・軍隊・ログ・警告 ---------- */
 const SPEED = 10;            // 1ターンに進む距離(km)(仮)
-let DECLARE_CHANCE = 0.05; // 隣接するNPCが1ターンに自勢力へ宣戦布告してくる確率(仮)
+let DECLARE_CHANCE = 0.012; // v18: 隣接するNPCが1ターンに自勢力へ宣戦布告してくる確率(仮)。全面戦争を避けるため低めに
+let lastDeclareTurn = -99;   // v18: 直近の対プレイヤー宣戦布告ターン(クールダウン用)
 let npcWars = new Set(), logs = [], alerts = [], cur = null, prevView = null, cenCache = {};
+let turnReport = null, pendingReportData = null, battleHistory = [], defaultMode = 'norm', lastBattlePlace = '', suppressAlerts = false;   // v15: ターン結果レポート
+let deferRender = 0, pendingRender = false;   // v19: ターン処理中の描画を最後に1回へ集約する
+let logDirty = false;   // v24: ターン処理中に保留したログ描画があるか
 
 const cen = (c) => cenCache[c] || (cenCache[c] = centroid(geo.features.find((f) => f.properties.__code === c).geometry));
 const armyPoint = (c) => {
@@ -1097,10 +1363,90 @@ function newArmy(side, from, to, n, fac) {
   const roadFrom = roadIndex[from], roadTo = roadIndex[to];
   const roadKm = roadFrom !== undefined && roadTo !== undefined
     ? roadDistanceData.distances_km[roadFrom]?.[roadTo] : null;
-  const km = isSea ? seaDistance[key]
+  let km = isSea ? seaDistance[key]
     : Number.isFinite(roadKm) && roadKm > 0 ? roadKm : dist(armyPoint(from), armyPoint(to));
-  const speedMult = side === 'player' ? (isSea ? seaMarchMult() : marchMult()) : 1;
-  return { id: `${side}-${turn}-${to}-${Math.random().toString(36).slice(2, 6)}`, from, to, code: to, troops: n, progress: 0, km, isSea, eta: Math.max(1, Math.ceil(km / SPEED * speedMult)), side, faction: fac };
+  // v15: 低速区間の速度低下と投資バフは「掛け算」ではなく「足し算」で合成する。
+  // 通常区間の時間係数 = (1 - 0.15×Lv)。低速区間は係数に +1.0(速度半分の追加時間)を足す。
+  const si = isSea ? null : slowInfo(from, to);
+  const cut = side === 'player' ? (isSea ? 0.15 * (eff.seaMrch || 0) : 0.15 * (eff.mrch || 0)) : 0;
+  let eta = Math.max(1, Math.ceil(km / SPEED * (1 - cut)));
+  if (si) { km = si.km; const slowExtra = Math.max(0, si.t - si.km / SPEED); eta = Math.max(1, Math.ceil((si.km / SPEED) * (1 - cut) + slowExtra)); }
+  const o = { id: `${side}-${turn}-${to}-${Math.random().toString(36).slice(2, 6)}`, from, to, code: to, troops: n, progress: 0, km, isSea, eta, side, faction: fac };
+  if (si) {   // マーカーの進み方も足し算方式に合わせたワープ表で
+    ensureArmyRoute(from, to);
+    const r = armyRouteCache.get(`${from}|${to}`);
+    if (Array.isArray(r)) { const n2 = r.length; const ranges = si.rev ? si.s.map(([s0, s1]) => [n2 - 1 - s1, n2 - 1 - s0]) : si.s; o.warpDyn = warpCached(from, to, r, ranges, cut); }
+  }
+  return o;
+}
+// v14: 補完経路（細い道・参道など旧道路データ由来）の低速情報。
+// army_routes_slow.json: { "A|B": {t: 基本ターン数, w: [[時間率,距離率]...], s: [[開始,終了]...], slow_km, km} }
+let armySlowRoutes = null;
+function slowInfo(from, to) {
+  if (!armySlowRoutes) return null;
+  const d = armySlowRoutes[`${from}|${to}`];
+  if (d) return { t: d.t, w: d.w, s: d.s, km: d.km, slow_km: d.slow_km, rev: false };
+  const r = armySlowRoutes[`${to}|${from}`];
+  if (r) return { t: r.t, w: r.w, s: r.s, km: r.km, slow_km: r.slow_km, rev: true };
+  return null;
+}
+// 時間ベースの進行率 p を、経路長ベースの距離率へ変換する（低速区間でマーカーが遅く進む）
+function warpProgress(info, p) {
+  const w = info && info.w;
+  if (!w || w.length < 2) return p;
+  const pts = info.rev ? w.map(([t, d]) => [1 - t, 1 - d]).reverse() : w;
+  return warpTable(pts, p);
+}
+// v15: 経路座標と低速区間(頂点範囲)から、時間率→距離率のワープ表を作る。
+// 通常区間の時間係数は (1-cut)、低速区間は (1-cut)+1.0(速度半分の追加時間を足し算する)
+const warpCache = new Map();   // v24: 同じ区間のワープ表は使い回す(NPCは全員cut=0なので特に効く)
+function warpCached(from, to, route, ranges, cut) {
+  const key = from + '|' + to + '|' + cut;
+  if (warpCache.has(key)) return warpCache.get(key);
+  const w = warpFromSegs(route, ranges, cut);
+  if (warpCache.size > 6000) warpCache.clear();
+  warpCache.set(key, w);
+  return w;
+}
+function warpFromSegs(coords, ranges, cut) {
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const slowSeg = new Set();
+  (ranges || []).forEach(([s0, s1]) => { for (let j = s0; j < s1; j++) slowSeg.add(j); });
+  const fFast = Math.max(0.05, 1 - cut), fSlow = fFast + 1.0;
+  let D = 0, T = 0; const cum = [[0, 0]];
+  for (let i = 0; i + 1 < coords.length; i++) {
+    const d = dist(coords[i], coords[i + 1]);
+    D += d; T += d / SPEED * (slowSeg.has(i) ? fSlow : fFast);
+    cum.push([T, D]);
+  }
+  if (!(T > 0) || !(D > 0)) return null;
+  const w = [[0, 0]]; let prevSlow = slowSeg.has(0);
+  for (let i = 1; i < cum.length; i++) {
+    const isSlow = i - 1 < coords.length - 1 ? slowSeg.has(i - 1) : prevSlow;
+    const boundary = i === cum.length - 1 || isSlow !== prevSlow || slowSeg.has(i) !== isSlow;
+    if (i === cum.length - 1 || slowSeg.has(i) !== prevSlow) w.push([+(cum[i][0] / T).toFixed(5), +(cum[i][1] / D).toFixed(5)]);
+    prevSlow = slowSeg.has(i);
+  }
+  w[w.length - 1] = [1, 1];
+  return w;
+}
+function warpTable(pts, p) {
+  const x = Math.max(0, Math.min(1, p));
+  for (let i = 1; i < pts.length; i++) {
+    if (x <= pts[i][0]) {
+      const [t0, d0] = pts[i - 1], [t1, d1] = pts[i];
+      return t1 > t0 ? d0 + (d1 - d0) * (x - t0) / (t1 - t0) : d1;
+    }
+  }
+  return 1;
+}
+// 軍隊の進行率を、その経路の低速情報でワープする（支部軍隊の合成ワープ op.warpB が優先）
+function warpFor(op, p) {
+  if (op.warpB) return warpTable(op.warpB, p);
+  if (op.warpDyn) return warpTable(op.warpDyn, p);   // v15: 足し算方式で作ったワープ表
+  if (op.isSea) return p;
+  const si = slowInfo(op.from, op.to);
+  return si ? warpProgress(si, p) : p;
 }
 function launch(o) {
   npcOps.push(o);
@@ -1109,6 +1455,7 @@ function launch(o) {
 
 function note(t, c = 'n') { news = t; logs.push({ t: `T${turn} ${t}`, c }); if (logs.length > 300) logs.shift(); renderLog(); }
 function renderLog() {
+  if (deferRender > 0) { logDirty = true; return; }   // v24: ターン処理中はログDOM(最大300行)を再構築しない。出兵1件ごとに再構築していたのが重さの一因
   const el = $('logBody');
   el.innerHTML = logs.filter((l) => logF[l.c] !== false).map((l) => `<div class="${l.c}">${l.t}</div>`).join('');
   el.scrollTop = el.scrollHeight;
@@ -1116,9 +1463,11 @@ function renderLog() {
 
 function raiseAlert(f, nm, x = {}) { alerts.push({ f, nm, kind: 'war', text: `【警告】${nm}より宣戦布告を受理した。敵軍の侵攻は時間の問題である。直ちに防衛態勢を整えよ。`, ...x }); if (!cur) showAlert(); }
 function showAlert() {
+  if (suppressAlerts) { alerts = []; cur = null; $('alert').hidden = true; return; }   // v15: 設定で警告を出さない場合はログのみ
   cur = alerts.shift();
   if (!cur) {   // 警告がすべて閉じたら、表示を元の位置に戻す
     $('alert').hidden = true;
+    setTimeout(maybeShowReport, 0);
     if (prevView) { map.easeTo({ center: prevView.c, zoom: prevView.z, duration: 900 }); prevView = null; }
     return;
   }
@@ -1159,10 +1508,23 @@ function ensureRouteLayers() {
     map.addImage('arrow', x.getImageData(0, 0, 32, 32), { sdf: true });
   }
   map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'line'],
-    paint: { 'line-color': ['get', 'col'], 'line-opacity': 0.7, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 10, 2.6] } });
+  // v15: 暗い縁取り(ケーシング)を敷いて背景から浮かせ、自軍は実線・敵軍は破線にして重なりを見分ける
+  // v20: いちばん外側に黒い囲みを敷く(中立の灰色経路などが背景に埋もれないように。自軍・敵も同じ)
+  map.addLayer({ id: 'route-line-outline', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'line'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#000000', 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 6.6, 10, 10.6] } });
+  // v19: 色を反転した(太い色の縁取り+白い芯)。縞模様の仮占領の上でも経路が埋もれないようにするため
+  map.addLayer({ id: 'route-line-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'kind'], 'line'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'col'], 'line-opacity': 0.95, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 4.6, 10, 7.6] } });
+  map.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['all', ['==', ['get', 'kind'], 'line'], ['!=', ['get', 'grp'], 'enemy']],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.98, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.2, 10, 4.4] } });
+  map.addLayer({ id: 'route-line-enemy', type: 'line', source: 'routes', filter: ['all', ['==', ['get', 'kind'], 'line'], ['==', ['get', 'grp'], 'enemy']],
+    layout: { 'line-cap': 'butt' },
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.98, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.2, 10, 4.4], 'line-dasharray': [1.8, 1.2] } });
   map.addLayer({ id: 'route-head', type: 'symbol', source: 'routes', filter: ['==', ['get', 'kind'], 'head'],
-    layout: { 'icon-image': 'arrow', 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+    layout: { 'icon-image': 'arrow', 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
       'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.45, 10, 0.85] },
     paint: { 'icon-color': ['get', 'col'], 'icon-opacity': 0.85 } });
 }
@@ -1170,7 +1532,10 @@ function ensureRouteLayers() {
 // 事前計算済みの経路を同期的に返す。canReach() が初回から true になるのもこのため。
 // army_routes.json が無い・ペアが無い場合は従来どおり localhost:8005 にフォールバックする。
 const ROUTE_API = 'http://localhost:8005/route?';
+const ROUTE_API_ENABLED = false;   // v19: 静的版では経路API(localhost:8005)を使わない。読込前に叩くと失敗→再描画のループになり、経路表示不良と重さの原因になっていた
 let armyRoutesStatic = null;
+let geoByCode = null;
+function gfeat(c) { if (!geo) return null; if (!geoByCode) { geoByCode = {}; geo.features.forEach((f) => { geoByCode[f.properties.__code] = f; }); } return geoByCode[c] || null; }
 const armyRouteCache = new Map();
 const armyRoutePending = new Map();
 
@@ -1187,6 +1552,7 @@ function ensureArmyRoute(from, to) {
   }
   const a = armyPoint(from), b = armyPoint(to);
   if (!a || !b) { armyRouteCache.set(key, null); return Promise.resolve(null); }
+  if (!ROUTE_API_ENABLED) { if (armyRoutesStatic) armyRouteCache.set(key, null); return Promise.resolve(null); }   // v19: 静的データに無いペアはnull固定、読込前は何もしない(再試行ループ防止)
   const params = new URLSearchParams({
     startLon: String(a[0]), startLat: String(a[1]),
     endLon: String(b[0]), endLat: String(b[1]),
@@ -1200,7 +1566,7 @@ function ensureArmyRoute(from, to) {
       armyRouteCache.set(key, route);
       return route;
     })
-    .catch(() => { armyRouteCache.set(key, null); return null; })
+    .catch(() => { if (armyRoutesStatic) armyRouteCache.set(key, null); return null; })   // v17: 静的データ読込前はnullを固定しない(読込後に引けるように)
     .finally(() => {
       armyRoutePending.delete(key);
       if (started) renderGame();
@@ -1211,22 +1577,18 @@ function ensureArmyRoute(from, to) {
 }
 
 // 経路全長に対する進行率から、道路折れ線上の座標・方位を求める。
+const routeLenCache = new WeakMap();
 function routePointAt(coords, progress) {
   if (!Array.isArray(coords) || coords.length < 2) return null;
-  const lengths = []; let total = 0;
-  for (let i = 1; i < coords.length; i++) { const d = dist(coords[i - 1], coords[i]); lengths.push(d); total += d; }
-  if (!(total > 0)) return { point: coords[0], bearing: bearingDeg(coords[0], coords[coords.length - 1]) };
-  let left = total * Math.max(0, Math.min(1, progress));
-  for (let i = 0; i < lengths.length; i++) {
-    const d = lengths[i];
-    if (left <= d || i === lengths.length - 1) {
-      const k = d > 0 ? Math.max(0, Math.min(1, left / d)) : 0;
-      const a = coords[i], b = coords[i + 1];
-      return { point: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], bearing: bearingDeg(a, b) };
-    }
-    left -= d;
-  }
-  return { point: coords[coords.length - 1], bearing: bearingDeg(coords[coords.length - 2], coords[coords.length - 1]) };
+  let e = routeLenCache.get(coords);   // v24: 累積距離を経路ごとに1回だけ計算して使い回す
+  if (!e) { const cum = [0]; let total = 0; for (let i = 1; i < coords.length; i++) { total += dist(coords[i - 1], coords[i]); cum.push(total); } e = { cum, total }; routeLenCache.set(coords, e); }
+  if (!(e.total > 0)) return { point: coords[0], bearing: bearingDeg(coords[0], coords[coords.length - 1]) };
+  const target = e.total * Math.max(0, Math.min(1, progress));
+  let lo = 0, hi = e.cum.length - 1;
+  while (lo < hi - 1) { const mid = (lo + hi) >> 1; if (e.cum[mid] <= target) lo = mid; else hi = mid; }
+  const d = e.cum[hi] - e.cum[lo], k = d > 0 ? Math.max(0, Math.min(1, (target - e.cum[lo]) / d)) : 0;
+  const a = coords[lo], b = coords[hi];
+  return { point: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], bearing: bearingDeg(a, b) };
 }
 function routePrefix(coords, progress) {
   const q = routePointAt(coords, progress);
@@ -1242,26 +1604,38 @@ function routePrefix(coords, progress) {
   return out;
 }
 
+let lastRouteSig = '';
 function updateRoutes(all) {
   ensureRouteLayers();
   const src = map.getSource('routes'); if (!src) return;
+  // v19: 部隊構成・進行度・経路キャッシュが変わっていない場合は再描画しない(軽量化)。v22: 視点も署名に含める
+  const ctr = map.getCenter(), rsig = (armyRoutesStatic ? 'S' : '-') + '|' + armyRouteCache.size + '|' + ctr.lng.toFixed(1) + ',' + ctr.lat.toFixed(1) + ',' + map.getZoom().toFixed(1) + '|' + all.map((o) => o.id + ':' + o.from + '>' + o.to + ':' + (o.arrived ? 1 : 0) + ':' + Math.round((o.progress || 0) * 40)).join(',');
+  if (rsig === lastRouteSig) return;
   const COL = { self: '#4d91d8', enemy: '#d4584a', ally: '#4fae7a', neutral: '#8a929b' }, features = [];
 
-  all.forEach((op) => {
+  all.forEach((op) => { try {
     if (op.arrived) return;
     const a = armyPoint(op.from), straightEnd = armyPoint(op.to), key = `${op.from}|${op.to}`;
+    if (!inViewPad(map, a, 0.35) && !inViewPad(map, straightEnd, 0.35)) return;   // v22: 画面外の経路は描かない(軽量化)
     if (!op.isSea) ensureArmyRoute(op.from, op.to);
     const cached = armyRouteCache.get(key);
-    if (!op.isSea && !Array.isArray(cached)) return;
-    const collisionU = collisionProgress(op, all);
-    const coords = op.isSea ? [a, straightEnd]
-      : (collisionU === null ? cached : routePrefix(cached, collisionU));
+    const collisionU = Array.isArray(cached) ? collisionProgress(op, all) : null;
+    let coords = op.isSea ? seaRoute(op.from, op.to)
+      : (Array.isArray(cached) ? (collisionU === null ? cached : routePrefix(cached, warpFor(op, collisionU))) : [a, straightEnd]);   // v17: 経路データが無くても直線で必ず表示する
     if (!coords || coords.length < 2) return;
+    coords = coords.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));   // v19: 不正な座標が混じると全経路が消えるため、ここで除去する
+    if (coords.length < 2) return;
     const b = coords[coords.length - 1], prev = coords[coords.length - 2], col = COL[armyColorClass(op)];
-    features.push({ type: 'Feature', properties: { kind: 'line', col }, geometry: { type: 'LineString', coordinates: coords } });
+    const grp = armyColorClass(op) === 'enemy' ? 'enemy' : 'self';
+    features.push({ type: 'Feature', properties: { kind: 'line', col, grp }, geometry: { type: 'LineString', coordinates: coords } });
+    // v14: 補完経路の低速区間を茶色で重ね描きする（細い道・参道の区間）
+    if (!op.isSea && collisionU === null && Array.isArray(cached)) {
+      if (op.slowSegsB) op.slowSegsB.forEach(([s0, s1]) => { const seg = cached.slice(s0, s1 + 1); if (seg.length >= 2) features.push({ type: 'Feature', properties: { kind: 'line', col: '#b08968', grp: 'slow' }, geometry: { type: 'LineString', coordinates: seg } }); });
+      else { const siR = slowInfo(op.from, op.to); if (siR && Array.isArray(siR.s)) { const n = cached.length; siR.s.forEach(([s0, s1]) => { const seg = siR.rev ? cached.slice(n - 1 - s1, n - s0) : cached.slice(s0, s1 + 1); if (seg.length >= 2) features.push({ type: 'Feature', properties: { kind: 'line', col: '#b08968', grp: 'slow' }, geometry: { type: 'LineString', coordinates: seg } }); }); } }
+    }
     features.push({ type: 'Feature', properties: { kind: 'head', col, rot: bearingDeg(prev, b) }, geometry: { type: 'Point', coordinates: b } });
-  });
-  src.setData({ type: 'FeatureCollection', features });
+  } catch (e) { /* v19: 1部隊の経路不具合で全経路を消さない */ } });
+  try { src.setData({ type: 'FeatureCollection', features }); lastRouteSig = rsig; } catch (e) { /* 描画失敗時は次回再試行 */ }
 }
 
 /* ---------- 仮占領・協定・信頼度 ---------- */
@@ -1379,7 +1753,7 @@ function showDlg(t, m, d, btns, cls = '') {
   $('dlg').className = 'show ' + cls; busy = true;
   clearInterval(timer); timer = null; $('autoBtn').textContent = '▶ 自動';
 }
-function hideDlg() { $('dlg').className = ''; busy = false; }
+function hideDlg() { $('dlg').className = ''; busy = false; setTimeout(maybeShowReport, 0); }
 function danger(msg, fn) { showDlg('【確認】危険を伴う命令', msg + ' この命令を実行しますか。', '', [['実行する', () => { hideDlg(); fn(); }, 'red'], ['取り消す', hideDlg]], 'war'); }
 
 /* ---------- 財政・投資 ---------- */
@@ -1423,7 +1797,7 @@ const hasCoast = () => mine().some((c) => seaLinks.some((link) => String(link.a)
 let factories = [], wstock = {}, fLost = 0, fseq = 0, lastFl = null, lastEq = null;
 const NBASE = { rail: 250000, tank: 350000, air: 500000 };   // 高度な投資は2500億円以上(百万円)
 const INV = [
-  { k: 'hq', n: '統括本部', max: 1, need: [], col: 0, d: '複数の町村を持つとき、占領下の町村の兵力を出兵上限に加える' },
+  { k: 'hq', n: '統括本部', max: 1, need: [], col: 0, d: '統括支部の設置権限と、軍のすべての指示(徴兵・移動・合流・解散)を開放する。解放すると開始自治体に統括本部が置かれ、内政マップで支部を設置し、指示命令タブから各支部に指示できる' },
   { k: 'edu', n: '軍事教育', max: 20, need: [['hq', 1]], col: 0, d: '勝率補正(最大+12%)と死傷率の低下(最大×0.2)' },
   { k: 'mrch', n: '陸上行軍速度上昇', max: 4, need: [['hq', 1]], col: 0, d: '陸上行軍の所要ターン-15%ずつ(最大-60%)' },
   { k: 'seaMrch', n: '海上行軍速度上昇', max: 4, need: [['hq', 1]], col: 0, d: '海上行軍の所要ターン-15%ずつ(最大-60%)' },
@@ -1514,7 +1888,7 @@ function setExtra(m) {   // 左側に追加の画面(投資ツリー / 戦争状
 /* ---------- 戦争状況の別マップ ---------- */
 function initWarMap() {
   if (wmap || !geo) return;
-  wmap = new maplibregl.Map({ container: 'wmap', style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] }, center: [138, 36.1], zoom: 6, attributionControl: false });
+  wmap = new maplibregl.Map({ container: 'wmap', style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] }, center: [138, 36.1], zoom: 6, attributionControl: false });
   wmap.on('load', () => {
     wmap.addSource('w', { type: 'geojson', data: geo, promoteId: '__code' });
     wmap.addLayer({ id: 'wf', type: 'fill', source: 'w', paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#2b3035'] } });
@@ -1560,7 +1934,7 @@ function collisionEnd(op, all) {
   const u = collisionProgress(op, all);
   if (u === null) return null;
   const coords = armyRouteCache.get(`${op.from}|${op.to}`);
-  const q = routePointAt(coords, u);
+  const q = routePointAt(coords, warpFor(op, u));
   return q ? q.point : null;
 }
 
@@ -1579,7 +1953,7 @@ const winP = (A, B) => Math.min(0.98, Math.max(0.02, strength(A) ** K / (strengt
 const CAS = { norm: [0.10, 0.40, 0.30], anni: [0.18, 0.70, 0.55] };   // [勝者が受ける損耗=相手戦力の何割か, 敗者が受ける損耗=相手戦力の何割か, 損耗のうち死亡の割合](調整用)
 const MODE = { norm: ['通常戦闘', '通常の損耗で交戦する。'], anni: ['殲滅戦闘', '死傷者が通常戦闘より大幅に増える。'], retreat: ['撤退', '勝率に関わらず戦闘を放棄し、生存者のみが帰還する。'] };
 const fOf = (o) => (o.side === 'player' ? PLAYER : o.faction);
-const lbl = (o) => (o.side === 'player' ? '自軍' : fname(o.faction) + '軍') + (o.aidFrom && o.aidFrom.length ? `(援軍:${o.aidFrom.map((x) => fname(x.f)).join('・')})` : '');
+const lbl = (o) => { const ab = o.armyBId ? armiesB.find((x) => x.id === o.armyBId) : null; if (ab) return ab.name; return (o.side === 'player' ? '自軍' : fname(o.faction) + '軍') + (o.aidFrom && o.aidFrom.length ? `(援軍:${o.aidFrom.map((x) => fname(x.f)).join('・')})` : ''); };
 const mkF = (x, fac, label) => (typeof x === 'number'
   ? { troops: x, faction: fac, side: fac === PLAYER ? 'player' : 'npc', label: label || (fac === PLAYER ? '自軍' : fname(fac) + '軍') }
   : { troops: x.troops, faction: fOf(x), side: x.side, label: lbl(x), aidFrom: x.aidFrom, army: x });
@@ -1611,9 +1985,14 @@ function applyBattle(A, B, r, c, kind) {
       if (w && X.army && eff.field) X.army.aboard = (X.army.aboard || 0) + q.inj; else injured += q.inj;   // 臨時医療施設があれば前線で治療
     }
     X.troops = q.left;
-    if (X.army) { X.army.troops = q.left; X.army.fighting = false; if (!w || q.left <= 0) { X.army.done = true; injured += X.army.aboard || 0; X.army.aboard = 0; } }
+    if (X.army) { X.army.troops = q.left; X.army.fighting = false; if (!w || q.left <= 0) { X.army.done = true; injured += X.army.aboard || 0; X.army.aboard = 0; } if (X.army.armyBId) armyBSyncTroops(X.army.armyBId, X.army.troops, X.army.done); }
   });
   if (A.side === 'player' || B.side === 'player') { stats.fought++; if ((r.win === 'A' && A.side === 'player') || (r.win === 'B' && B.side === 'player')) stats.won++; }
+  if (A.side === 'player' || B.side === 'player') {   // v15: リザルト画面・交戦履歴用に記録
+    const rec = { turn, a: A.label, b: B.label, place: lastBattlePlace || '', playerWon: r.win === null ? null : ((r.win === 'A' ? A.side : B.side) === 'player') };
+    battleHistory.push(rec); if (battleHistory.length > 60) battleHistory.shift();
+    if (turnReport) turnReport.battles.push(rec);
+  }
   if (kind === 'occ' && c && occ[c] && occ[c].army.done) delete occ[c];   // 占領軍が敗れれば仮占領は終了
   else if (kind === 'occ' && c && occ[c]) {   // 反撃・救援に失敗したら、仮占領のカウントが1進む(1ターン分短くなる)
     occ[c].age = (occ[c].age || 0) + 1;
@@ -1624,6 +2003,7 @@ function applyBattle(A, B, r, c, kind) {
   ops = ops.filter((x) => !x.done); npcOps = npcOps.filter((x) => !x.done);
 }
 function engage(A, B, place, kind, c) {
+  lastBattlePlace = place;
   [A, B].forEach((X) => { if (X.army) X.army.fighting = true; });
   if (A.side !== 'player' && B.side !== 'player') {   // NPC同士は自動で決着
     const r = resolve(A, B, 'norm', 'norm'); applyBattle(A, B, r, c, kind);
@@ -1652,13 +2032,14 @@ function battleDlg() {
     `<div class="row"><span>交戦地点</span><b>${b.place}</b></div><div class="row"><span>${me.label}</span><b>${fmt(me.troops)}人${eqText(me)}</b></div><div class="row"><span>${en.label}</span><b>${fmt(en.troops)}人</b></div>` +
     `<div class="vbar"><i style="width:${pc}%"></i></div><div class="row"><span>自軍 ${pc}%</span><span>敵軍 ${100 - pc}%</span></div>` +
     `<div class="row"><span>兵力比(自軍:敵軍)</span><b>${(me.troops / Math.max(1, en.troops)).toFixed(2)} : 1</b></div><div class="row"><span>推定勝率(自軍)</span><b style="color:${p < 0.4 ? '#ff6b5e' : p < 0.6 ? '#e8b93a' : '#6fd39a'}">${Math.round(p * 100)}%</b></div>`,
-    [['通常戦闘', () => confirmMode('norm')], ['殲滅戦闘', () => confirmMode('anni'), 'red'], ['撤退', () => confirmMode('retreat')]], 'war');
+    [['通常戦闘' + (defaultMode === 'norm' ? '(一括指定)' : ''), () => confirmMode('norm')], ['殲滅戦闘' + (defaultMode === 'anni' ? '(一括指定)' : ''), () => confirmMode('anni'), 'red'], ['撤退' + (defaultMode === 'retreat' ? '(一括指定)' : ''), () => confirmMode('retreat')]], 'war');
 }
 function confirmMode(m) {
   showDlg('【最終確認】', `${MODE[m][0]}を選択した。${MODE[m][1]}この命令を実行しますか。`, '', [['了承し、戦闘を開始', () => runBattle(m), 'red'], ['選び直す', battleDlg]], 'war');
 }
 function runBattle(m) {
   const b = battleCur, A = b.A, B = b.B;
+  lastBattlePlace = b.place;
   showDlg('交戦中', '', '<div class="clash"><span>⚔</span></div>', [], 'war');
   setTimeout(() => {   // 戦闘モーションのあと勝敗を表示
     const r = resolve(A, B, A.side === 'player' ? m : 'norm', B.side === 'player' ? m : 'norm'), k = A.side === 'player' ? 'A' : 'B', e = k === 'A' ? 'B' : 'A';
@@ -1673,26 +2054,101 @@ function runBattle(m) {
     refreshColors(); renderGame();
   }, 1600);
 }
+// v15: このターンに実際に移動した区間の折れ線(サンプリング)。接触判定は経路の幾何で見る
+function traveledPts(o) {
+  const p0 = o.p0 || 0, p1 = o.progress || 0, pts = [];
+  const N = 20;
+  for (let i = 0; i <= N; i++) pts.push(posAt(o, p0 + (p1 - p0) * i / N));
+  return pts;
+}
+function segSegDist(a, b, c, d) {   // 線分abと線分cdの最小距離(km)。交差していれば0
+  const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+  return Math.min(segDist(a, c, d), segDist(b, c, d), segDist(c, a, b), segDist(d, a, b));
+}
+function polyDist(ptsA, ptsB) {   // 2つの折れ線の最小距離(km)。線分どうしで測るので疎な経路でも交差を取りこぼさない
+  let best = Infinity;
+  const segA = ptsA.length > 1 ? ptsA.slice(0, -1).map((p, i) => [p, ptsA[i + 1]]) : [[ptsA[0], ptsA[0]]];
+  const segB = ptsB.length > 1 ? ptsB.slice(0, -1).map((p, i) => [p, ptsB[i + 1]]) : [[ptsB[0], ptsB[0]]];
+  for (const [a, b] of segA) { for (const [c, d] of segB) { const dd = segSegDist(a, b, c, d); if (dd < best) best = dd; if (!best) return 0; } }
+  return best;
+}
 function detectCollisions(mv) {   // X→Y と Y→X の敵軍は必ず衝突する
   mv.forEach((a, i) => mv.slice(i + 1).forEach((b) => {
     if (a.done || b.done || a.fighting || b.fighting || a.from !== b.to || a.to !== b.from) return;
     if (!hostileF(fOf(a), fOf(b)) || (a.progress || 0) + (b.progress || 0) < 1) return;
     engage(mkF(a), mkF(b), `${names[a.from]}〜${names[a.to]}間`, 'col');
   }));
+  // v15: 経路幾何ベースの接触判定。同じ道を同じ向きに進む追い付き、途中の町での交差、
+  // 複数ホップ行軍が同じ区間を逆向きに通るケースなど、従来拾えなかった接触を検出する
+  const trav = new Map(mv.filter((o) => !o.done).map((o) => { const pts = traveledPts(o); let mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9; pts.forEach((p) => { if (p[0] < mnx) mnx = p[0]; if (p[0] > mxx) mxx = p[0]; if (p[1] < mny) mny = p[1]; if (p[1] > mxy) mxy = p[1]; }); return [o, { pts, bb: [mnx, mny, mxx, mxy] }]; }));   // v24: 接触判定の前に矩形で絞る(2km以内にあり得ないペアの距離計算を省略)
+  const bbNear = (A, B, mx, my) => A[0] <= B[2] + mx && B[0] <= A[2] + mx && A[1] <= B[3] + my && B[1] <= A[3] + my;
+  mv.forEach((a, i) => mv.slice(i + 1).forEach((b) => {
+    if (a.done || b.done || a.fighting || b.fighting) return;
+    if (!hostileF(fOf(a), fOf(b))) return;
+    if (a.from === b.to && a.to === b.from) return;   // 正面衝突は上で処理済み
+    const ta = trav.get(a), tb = trav.get(b);
+    if (!bbNear(ta.bb, tb.bb, 0.027, 0.019)) return;
+    if (polyDist(ta.pts, tb.pts) <= 2.0) engage(mkF(a), mkF(b), `${names[a.to]}方面`, 'col');
+  }));
+  // v15: 待機中の支部軍隊のいる町を敵軍が通過したら交戦する
+  const engagedB = new Set();
+  mv.forEach((o) => {
+    if (o.done || o.fighting || o.isSea) return;
+    const f = fOf(o), te = trav.get(o), pts = te.pts;
+    armiesB.forEach((a) => {
+      if (o.fighting || a.state !== 'standby' || a.troops <= 0 || engagedB.has(a.id) || !hostileF(f, a.fac)) return;
+      const ap = armyPoint(a.code);
+      if (ap[0] < te.bb[0] - 0.027 || ap[0] > te.bb[2] + 0.027 || ap[1] < te.bb[1] - 0.019 || ap[1] > te.bb[3] + 0.019) return;
+      if (polyDist(pts, [ap]) <= 2.0) {
+        engagedB.add(a.id);
+        const pseudo = { troops: a.troops, faction: a.fac, side: a.fac === PLAYER ? 'player' : 'npc', armyBId: a.id, from: a.code, to: a.code, progress: 0, eta: 1 };
+        engage(mkF(o), mkF(pseudo), `${names[a.code]}(通過中)`, 'col');
+      }
+    });
+  });
   mv.forEach((o) => {   // 陸上移動中、仮占領中の敵軍の近くを通り抜けた場合に交戦する
     if (o.done || o.fighting || o.isSea) return;
-    const f = fOf(o), A = posAt(o, o.p0 || 0), B = posAt(o, o.progress || 0);
+    const f = fOf(o), te = trav.get(o), pts = te.pts;
     Object.keys(occ).forEach((c) => {
       const oc = occ[c];
       if (!oc || o.fighting || oc.army === o || oc.army.done || oc.army.fighting || c === o.to || c === o.from || !hostileF(f, oc.by)) return;
-      if (segDist(cen(c), A, B) <= 8) engage(mkF(o), mkF(oc.army), `${names[c]}(通過中)`, 'occ', c);
+      const cp = cen(c);
+      if (cp[0] < te.bb[0] - 0.105 || cp[0] > te.bb[2] + 0.105 || cp[1] < te.bb[1] - 0.074 || cp[1] > te.bb[3] + 0.074) return;
+      if (polyDist(pts, [cp]) <= 8) engage(mkF(o), mkF(oc.army), `${names[c]}(通過中)`, 'occ', c);
     });
   });
 }
+// v17: 海上移動は「陸をぎりぎりまで歩き、直線は海域だけ」にする(海岸点=相手の役場に最も近い境界頂点)
+const seaRouteCache = new Map();
+function coastPoint(code, toward) {
+  const home = armyPoint(code);
+  if (!geo) return home;
+  const f = gfeat(code);
+  if (!f || !f.geometry) return home;
+  let best = null, bd = Infinity;
+  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : (f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []);
+  polys.forEach((poly) => poly.forEach((ring) => ring.forEach((pt) => { const d = dist(pt, toward); if (d < bd) { bd = d; best = pt; } })));
+  return best || home;
+}
+function seaRoute(from, to) {
+  const key = from + '|' + to;
+  if (seaRouteCache.has(key)) return seaRouteCache.get(key);
+  const a = armyPoint(from), b = armyPoint(to);
+  const ca = coastPoint(from, b), cb = coastPoint(to, a);
+  const pts = [a];
+  if (dist(a, ca) > 0.03) pts.push(ca);
+  if (dist(ca, cb) > 0.03) pts.push(cb);
+  if (dist(cb, b) > 0.03) pts.push(b);
+  const r = pts.length >= 2 ? pts : [a, b];
+  seaRouteCache.set(key, r);
+  return r;
+}
 const posAt = (o, p) => {
   const key = `${o.from}|${o.to}`;
-  if (o.isSea) { const a = armyPoint(o.from), b = armyPoint(o.to), k = Math.max(0, Math.min(1, p)); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
-  const q = routePointAt(armyRouteCache.get(key), p);
+  if (o.isSea) { const q = routePointAt(seaRoute(o.from, o.to), Math.max(0, Math.min(1, p))); return q ? q.point : armyPoint(o.from); }
+  const q = routePointAt(armyRouteCache.get(key), warpFor(o, p));
   return q ? q.point : armyPoint(o.from);
 };
 function segDist(p, a, b) {   // 点pと線分abの距離(km)
@@ -1722,6 +2178,7 @@ function annex(c) {   // 中央市圏陥落時はNPC勢力全体を併合
   const oc = occ[c], d0 = owner[c], old = fname(d0);
   if (!oc) return;
   delete occ[c]; oc.army.done = true;
+  if (oc.army.armyBId) armyBAnnexed(oc.army.armyBId, c);   // v13: 支部軍隊は併合後もその場で待機を続ける
   if (oc.by !== PLAYER && !members(oc.by).length) return;
 
   const fullCollapse = d0 !== PLAYER && capitals[d0] === c;
@@ -1842,13 +2299,14 @@ function stepWar() {
   });
   if (Math.random() < 0.04) {   // NPCの包囲網(対○○協定)。目標が自勢力なら、参加する市圏が宣戦布告してくる
     const I = pick(facs().filter((f) => f !== PLAYER));
-    const T = I && pick(adjFacs(I).filter((t) => members(t).length >= 3 && !inPact(I, t)));
+    const T = I && pick(adjFacs(I).filter((t) => members(t).length >= 3 && !inPact(I, t) && (t !== PLAYER || eff.hq)));
     const ps = T ? adjFacs(T).filter((g) => g !== I && g !== PLAYER && adjFacs(I).includes(g) && !inPact(g, T) && !inPact(g, I)).sort(() => Math.random() - 0.5).slice(0, 2 + Math.floor(Math.random() * 3)) : [];
     if (T && ps.length >= 2 && !pacts.some((p) => p.type === 'enc' && p.t === T)) {
       const side = [I, ...ps];
       pacts.push({ type: 'enc', t: T, m: side, end: turn + 15 });
       side.forEach((f) => { if (T === PLAYER) rel[f] = '敵対'; else npcWars.add([f, T].sort().join('|')); });
       note(`${side.map(fname).join('・')}が対${fname(T)}協定を締結`, T === PLAYER ? 'e' : 'n');
+      if (T === PLAYER && turnReport) turnReport.wars.push({ fac: I, name: fname(I), power: power(I) });
       if (T === PLAYER) raiseAlert(I, fname(I), { text: `${side.map(fname).join('・')}が対自勢力協定(包囲網)を締結し、宣戦を布告した。敵軍の包囲侵攻に備えよ。` });
     }
   }
@@ -1856,7 +2314,7 @@ function stepWar() {
     if (f === PLAYER || !members(f).length || Math.random() > 0.35 || npcOps.some((o) => o.faction === f && owner[o.to] === p.t && !o.arrived)) return;
     let best = null;
     members(f).filter((a) => !occ[a]).forEach((a) => (N[a] || []).forEach((b) => { if (owner[b] !== p.t) return; const d = dist(cen(a), cen(b)); if (!best || d < best[2]) best = [a, b, d]; }));
-    if (best) { const n = npcSize(best[0], NPC.attack); if (n >= 20) launch(newArmy('npc', best[0], best[1], n, f)); }
+    // v21: 直接出兵は廃止。NPCの攻撃は統括支部経由(本部設置→集結→集結完了→移動)でのみ行う
   }));
   [...ops, ...npcOps].forEach((o) => {
     if (!o.arrived || o.done || o.fighting) return;   // 到着したターンから仮占領を数える
@@ -1882,13 +2340,21 @@ function occImage(a, b) {   // a=占領されている側, b=占領している�
   }
   return key;
 }
-function updateOcc() {
+function updateOcc() {   // v19: 仮占領の塗りは旧仕様(占領側の色地+元の色の斜め縞)に戻した
   if (!map.getSource('m')) return;
   if (!map.getSource('occ')) map.addSource('occ', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  const features = Object.keys(occ).map((c) => {
-    const key = occImage(colorOf(owner[c]), colorOf(occ[c].by));
-    if (!map.getLayer('occ-' + key)) map.addLayer({ id: 'occ-' + key, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], key], paint: { 'fill-pattern': key, 'fill-opacity': 0.95 } }, 'line');
-    return { type: 'Feature', properties: { pair: key }, geometry: geo.features.find((f) => f.properties.__code === c).geometry };
+  if (map.getLayer('occ-fill')) map.removeLayer('occ-fill');   // v17の一時仕様レイヤーが残っていれば除去
+  if (map.getLayer('occ-line')) map.removeLayer('occ-line');
+  const pairs = new Set(), features = [];
+  Object.keys(occ).forEach((c) => {
+    const f = gfeat(c); if (!f) return;
+    const pair = colorOf(owner[c]) + '|' + colorOf(occ[c].by);
+    pairs.add(pair);
+    features.push({ type: 'Feature', properties: { pair }, geometry: f.geometry });
+  });
+  pairs.forEach((pair) => {
+    const [a, b] = pair.split('|'), id = 'occL-' + a.replace('#', '') + '-' + b.replace('#', '');
+    if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], pair], paint: { 'fill-pattern': occImage(a, b), 'fill-opacity': 0.95 } }, 'line');
   });
   map.getSource('occ').setData({ type: 'FeatureCollection', features });
 }
@@ -1915,51 +2381,773 @@ function armyDescription(op) {
   const progress = Math.round((op.progress || 0) * 100);
   return `<b>${op.side === 'player' ? '自勢力軍' : 'NPC軍'}</b><br>${fromName} → ${toName}<br>兵力: ${fmt(op.troops)}人<br>進行: ${progress}%${op.aidFrom ? `<br>うち援護: ${op.aidFrom.map((x) => `${fname(x.f)} ${fmt(x.n)}人`).join('、')}` : ''}`;
 }
+function armyDisplayIds(all) {   // v21: 画面内+優先度(自軍→敵→味方→中立、兵力順)で、ズームに応じた割合だけ表示する
+  const keepN = Math.max(1, Math.ceil(all.length * viewFrac(map.getZoom())));
+  const prio = (o) => { const c = armyColorClass(o); return (c === 'self' ? 0 : c === 'enemy' ? 1 : c === 'ally' ? 2 : 3) * 1e12 - (o.troops || 0); };
+  const inView = all.filter((o) => { try { return inViewPad(map, posAt(o, Math.max(0, Math.min(1, o.progress || 0))), 0.15); } catch (e) { return true; } });
+  inView.sort((a, b) => prio(a) - prio(b));
+  return new Set(inView.slice(0, keepN).map((o) => o.id));
+}
 function updateArmyMarkers() {
   if (!map || !geo) return;
   const all = [...ops.map((o,i) => ({...o, id:o.id || `player-${i}`, side:'player'})), ...npcOps];
-  const alive = new Set(all.map(o => o.id));
-  armyMarkers = armyMarkers.filter(entry => { if (!alive.has(entry.id)) { entry.marker.remove(); if (entry.popup) entry.popup.remove(); return false; } return true; });
+  const alive = armyDisplayIds(all);
+  const entries = [];
   all.forEach(op => {
-    const fromFeature = geo.features.find(f => f.properties.__code === String(op.from));
-    const toFeature = geo.features.find(f => f.properties.__code === String(op.to));
+    if (!alive.has(op.id)) return;
+    const fromFeature = gfeat(String(op.from));
+    const toFeature = gfeat(String(op.to));
     if (!fromFeature || !toFeature) return;
     const a = centroid(fromFeature.geometry), b = centroid(toFeature.geometry);
     if (!a || !b) return;
     const key = `${op.from}|${op.to}`;
-    const route = op.isSea ? [a, b] : (armyRouteCache.get(key) || null);
-    if (!op.isSea && !Array.isArray(route)) { ensureArmyRoute(op.from, op.to); return; }
+    let route = op.isSea ? [a, b] : (armyRouteCache.get(key) || null);
+    if (!op.isSea && !Array.isArray(route)) { ensureArmyRoute(op.from, op.to); route = [a, b]; }   // 経路読込中も直線位置で出し続ける(消失防止)
     const progress = Math.max(0, Math.min(1, op.progress || 0));
-    const q = routePointAt(route, progress); if (!q) return;
-    const pos = q.point, bearing = q.bearing;
-    let entry = armyMarkers.find(x => x.id === op.id);
-    if (!entry) {
-      const el = document.createElement('div');
-      const popup = new maplibregl.Popup({ closeButton:false, closeOnClick:false, offset:14, className:'army-popup' });
-      el.addEventListener('mouseleave', () => popup.remove());
-      const marker = new maplibregl.Marker({ element:el, anchor:'center' }).setLngLat(pos).addTo(map);
-      entry = { id:op.id, el, marker, popup }; armyMarkers.push(entry);
-    }
-    const size = Math.max(25, Math.min(58, 21 + Math.log10(Math.max(1,op.troops)) * 7));
-    entry.el.innerHTML = `<div class="army-marker ${armyColorClass(op)} tier${tierOf(op.troops)}${op.arrived ? '' : ' moving'}" style="width:${size}px;height:${size}px"><span class="army-symbol">${TIER_SYM[tierOf(op.troops)]}</span><span class="army-arrow"><span class="army-arrow-glyph" style="transform:rotate(${bearing-90}deg)">➤</span></span></div>`;
-    animateTo(entry, pos, route, progress);
-    entry.el.onmouseenter = () => entry.popup.setLngLat(pos).setHTML(armyDescription(op)).addTo(map);
+    const dispP = warpFor(op, progress);
+    const q = routePointAt(route, dispP); if (!q) return;
+    const colM = { self: '#4d91d8', enemy: '#d4584a', ally: '#4fae7a', neutral: '#8a929b' }[armyColorClass(op)] || '#8a929b';
+    entries.push({ key: 'op' + op.id, pos: q.point, rot: q.bearing || 0, col: op.armyBId ? colorOf(fOf(op)) : colM, state: op.arrived ? 'occupying' : 'moving', kind: 'op', oid: op.id });
   });
+  // v26: 支部軍隊(集結中・待機中)も同じ三角マーカーで表示する(軍事マップは軍隊マーカーのみ)
+  const abAll = armiesB.filter((a) => a.state === 'muster' || a.state === 'standby');
+  const abKeepN = Math.max(1, Math.ceil(abAll.length * viewFrac(map.getZoom())));
+  const abShow = new Set(abAll.filter((a) => inViewPad(map, armyPoint(a.code), 0.15)).sort((x, y) => ((x.fac === PLAYER ? 0 : 1) * 1e12 - x.troops) - ((y.fac === PLAYER ? 0 : 1) * 1e12 - y.troops)).slice(0, abKeepN).map((a) => a.id));
+  abAll.filter((a) => abShow.has(a.id)).forEach((a) => {
+    entries.push({ key: 'ab' + a.id, pos: armyPoint(a.code), rot: 0, col: a.fac === PLAYER ? '#4d91d8' : colorOf(a.fac), state: a.state, kind: 'ab', aid: a.id });
+  });
+  updateArmyLayer(entries);
   updateRoutes(all);
+  renderBranchMarkers();
 }
+/* ---------- v26: 軍隊マーカー(地図に貼り付けた2Dシンボル) ----------
+   三角=軍隊(三角の向きが進行方向)。右上の小さな丸=状態(色で判断):
+   緑=待機中 / 黄=集結中 / 橙=移動中 / 赤=仮占領中 */
+const ARMY_STATE_COL = { standby: '#3ddc84', muster: '#ffd94d', moving: '#ff9f43', occupying: '#ff5a5a' };
+const armyDisp = new Map();   // マーカーkey → 現在の表示座標(ターン境界で滑らかに追随させる)
+let armySnap = [], armyAnimRaf = 0;
+function ensureArmyLayer() {
+  if (map.getSource('armies')) return;
+  if (!map.hasImage('tri')) { const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(12, 1); x.lineTo(21, 22); x.lineTo(12, 17.5); x.lineTo(3, 22); x.closePath(); x.fill(); try { map.addImage('tri', x.getImageData(0, 0, 24, 24), { sdf: true }); } catch (e) {} }
+  if (!map.hasImage('sdot')) { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.arc(8, 8, 6.5, 0, Math.PI * 2); x.fill(); try { map.addImage('sdot', x.getImageData(0, 0, 16, 16), { sdf: true }); } catch (e) {} }
+  map.addSource('armies', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'armies-edge', type: 'symbol', source: 'armies', filter: ['==', ['get', 'icon'], 'tri'], layout: { 'icon-image': 'tri', 'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 4, 0.026, 8, 0.42, 12, 6.7], 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-color': '#0b0e12' } });   // v28: 黒いシルエットを下に敷き、どの背景色でも輪郭が立つようにする
+  map.addLayer({ id: 'armies-sym', type: 'symbol', source: 'armies', filter: ['==', ['get', 'icon'], 'tri'], layout: { 'icon-image': 'tri', 'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 4, 0.018, 8, 0.29, 12, 4.6], 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-color': ['get', 'col'], 'icon-halo-color': 'rgba(0,0,0,0.95)', 'icon-halo-width': 2.6 } });
+  map.addLayer({ id: 'armies-dots', type: 'symbol', source: 'armies', filter: ['==', ['get', 'icon'], 'sdot'], layout: { 'icon-image': 'sdot', 'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 4, 0.016, 8, 0.26, 12, 4.2], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-color': ['get', 'col'], 'icon-halo-color': 'rgba(0,0,0,0.92)', 'icon-halo-width': 2 } });
+}
+function armyFeatures(entries, disp) {
+  const feats = [];
+  entries.forEach((e) => {
+    const p = disp.get(e.key) || e.pos;
+    feats.push({ type: 'Feature', properties: { icon: 'tri', col: e.col, rot: e.rot, kind: e.kind, oid: e.oid || '', aid: e.aid || 0, state: e.state }, geometry: { type: 'Point', coordinates: p } });
+    const dLat = 0.8 / 110.5, dLng = 0.8 / (111.3 * Math.max(0.3, Math.cos(p[1] * Math.PI / 180)));   // 状態丸は右上(北東)に約2kmずらして置く。地図と一緒に拡大縮小・回転する
+    feats.push({ type: 'Feature', properties: { icon: 'sdot', col: ARMY_STATE_COL[e.state] || '#cccccc', kind: 'dot' }, geometry: { type: 'Point', coordinates: [p[0] + dLng, p[1] + dLat] } });
+  });
+  return feats;
+}
+function updateArmyLayer(entries) {
+  if (!map.getSource('m')) return;
+  ensureArmyLayer();
+  armySnap = entries;
+  const now = new Set(entries.map((e) => e.key));
+  [...armyDisp.keys()].forEach((k) => { if (!now.has(k)) armyDisp.delete(k); });
+  let needAnim = false;
+  entries.forEach((e) => { const d = armyDisp.get(e.key); if (!d) armyDisp.set(e.key, e.pos.slice()); else if (Math.abs(d[0] - e.pos[0]) > 1e-9 || Math.abs(d[1] - e.pos[1]) > 1e-9) needAnim = true; });
+  if (!needAnim) { map.getSource('armies').setData({ type: 'FeatureCollection', features: armyFeatures(entries, armyDisp) }); return; }
+  if (armyAnimRaf) cancelAnimationFrame(armyAnimRaf);
+  const from = new Map([...armyDisp].map(([k, v]) => [k, v.slice()])), t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 500), s = k * (2 - k);
+    armySnap.forEach((e) => { const f = from.get(e.key); if (f) armyDisp.set(e.key, [f[0] + (e.pos[0] - f[0]) * s, f[1] + (e.pos[1] - f[1]) * s]); });
+    if (map.getSource('armies')) map.getSource('armies').setData({ type: 'FeatureCollection', features: armyFeatures(armySnap, armyDisp) });
+    if (k < 1) armyAnimRaf = requestAnimationFrame(step); else armyAnimRaf = 0;
+  };
+  armyAnimRaf = requestAnimationFrame(step);
+}
+
+/* ================= v13: 統括支部・指示命令システム =================
+   統括本部(投資hq)を解放すると、各地域に統括支部を設置できるようになる。
+   支部は「道路で接続され隣接する自領(3ホップ以内)」を統括し、その地域の兵力を
+   徴兵(集結)→移動→合流→解散の指示で運用する。NPCも同じ仕組みを使う(非表示)。 */
+// v15: 支部の指示範囲は「支部所在地に隣接し、道路で接続している自治体」のみ。
+// 設置条件は「隣接+道路接続の範囲内に他の統括本部・支部がないこと」。範囲の重なりは正常で、
+// 二重に範囲内の自治体は先に集結命令を受けた支部に従う(台帳 townUsed の先着順)。
+let branches = [];                     // {id, fac, code, name, hq}
+let armiesB = [];                      // {id, fac, branchId, name, troops, state, code, opId, targetCode, fromCode, musterLeft, alloc, parts, mergePlanId, opGone}
+let townUsed = {};                     // fac -> {code: 使用済み兵力}  自治体ごとの使用状況(表示はしないが記憶する)
+let ownSince = {};                     // code -> 現在の所有者になってからのターン
+let prevOwnerSnap = {};
+let disbandingB = [];                  // {fac, alloc, restAt, atTurn}  解散・敗北して帰還/休息中の分(帰還は経路時間、到着後REST_TURNSは休息兵として再徴兵不可)
+const REST_TURNS = 1;   // v16: 帰還した兵の最低休息ターン数(将来の疲労度システムの土台)
+let mergePlans = [];                   // {id, fac, code, armyIds}
+let npcInv = {};                       // fac -> {hq:1}  NPCの投資(非表示)
+let branchSeq = 0, armyBSeq = 0, mergeSeq = 0;
+let orderUI = { mode: null, armyId: null, target: null, mergeStep: 0, mergePoint: null, mergeSel: new Set(), disbandConfirm: null, partConfirm: null, musterVal: {}, placeSel: null, placeMsg: '' };
+let branchMarkers = [];
+
+const branchCost = (fac) => 0.5 + incomeOf(fac) * 1.0;
+const facOfBranch = (id) => branches.find((b) => b.id === id) || null;
+const playerAliveRatio = () => { const p = pool(); return p > 0 ? Math.max(0, Math.min(1, (p - dead - injured - aboardTotal()) / p)) : 0; };
+const facRatio = (fac) => fac === PLAYER ? playerAliveRatio() : NPC.cap;
+const usedAt = (fac, c) => (townUsed[fac] && townUsed[fac][c]) || 0;
+function availOf(fac, c) {
+  if (owner[c] !== fac) return 0;
+  if (occ[c] && occ[c].by !== fac) return 0;   // 敵に仮占領されている間は使えない
+  return Math.max(0, Math.floor(attr1(c) * facRatio(fac)) - usedAt(fac, c));
+}
+function addAlloc(fac, alloc) { townUsed[fac] = townUsed[fac] || {}; for (const c in alloc) townUsed[fac][c] = usedAt(fac, c) + alloc[c]; }
+function releaseAlloc(fac, alloc) { if (!townUsed[fac]) return; for (const c in alloc) townUsed[fac][c] = Math.max(0, usedAt(fac, c) - alloc[c]); }
+function branchRange(code) {   // v15: 指示範囲 = 所在地 + 隣接かつ道路接続のある自治体(所有は問わない)
+  return [...new Set([code, ...(N[code] || []).filter((y) => canReach(code, y))])];
+}
+function coverageMap(code, fac) {   // 指示範囲のうち自領のもの(徴兵に使える自治体)
+  const out = new Map();
+  if (owner[code] === fac) out.set(code, 0);
+  branchRange(code).forEach((y) => { if (y !== code && owner[y] === fac) out.set(y, 1); });
+  return out;
+}
+const covCache = new Map(); let covCacheVer = -1;   // v24: 統括範囲は所有状況が変わらない間は同じなので使い回す
+const coverageOf = (br) => { if (covCacheVer !== ownerVer) { covCache.clear(); covCacheVer = ownerVer; } let v = covCache.get(br.id); if (!v) { v = [...coverageMap(br.code, br.fac).keys()]; covCache.set(br.id, v); } return v; };
+function hopDist(a, b, fac) { const m = coverageMapWide(a, fac, 12); return m.has(b) ? m.get(b) : Infinity; }
+const wideCache = new Map(); let wideCacheVer = -1;   // v24: 広域カバレッジも使い回す
+function coverageMapWide(code, fac, maxHops) {
+  if (wideCacheVer !== ownerVer) { wideCache.clear(); wideCacheVer = ownerVer; }
+  const wkey = code + '|' + fac + '|' + maxHops;
+  if (wideCache.has(wkey)) return wideCache.get(wkey);
+  const out = coverageMapWideInner(code, fac, maxHops);
+  if (wideCache.size > 8000) wideCache.clear();
+  wideCache.set(wkey, out);
+  return out;
+}
+function coverageMapWideInner(code, fac, maxHops) {
+  const out = new Map([[code, 0]]); const q = [code];
+  while (q.length) { const x = q.shift(), d = out.get(x); if (d >= maxHops) continue;
+    (N[x] || []).forEach((y) => { if (!out.has(y) && owner[y] === fac && canReach(x, y)) { out.set(y, d + 1); q.push(y); } }); }
+  return out;
+}
+function eligibleBranchTowns(fac) {   // v15: 隣接+道路接続の範囲内に自勢力の統括本部・支部がない自領
+  const hasHqAuth = fac === PLAYER ? !!eff.hq : !!(npcInv[fac] && npcInv[fac].hq);
+  if (!hasHqAuth || !started) return [];
+  const blocked = new Set();
+  ((turnBranchIdx && turnBranchIdx.get(fac)) || branches.filter((b) => b.fac === fac)).forEach((b) => { blocked.add(b.code); (N[b.code] || []).forEach((c) => blocked.add(c)); });   // v16: 条件緩和。隣接する自治体に本部・支部がなければ設置できる(道路接続は不問)
+  return members(fac).filter((c) => !blocked.has(c));
+}
+function installBranch(fac, code, isHQ) {
+  const br = { id: ++branchSeq, fac, code, name: isHQ ? '統括本部' : names[code] + '支部', hq: !!isHQ };
+  branches.push(br);
+  if (fac === PLAYER) note(`${names[code]}に${br.name}を設置`, 'p');
+  return br;
+}
+function destroyBranch(br, why) {
+  branches = branches.filter((b) => b !== br);
+  armiesB.filter((a) => a.branchId === br.id).forEach((a) => {
+    if (a.state === 'muster') { releaseAlloc(a.fac, a.alloc); armiesB = armiesB.filter((x) => x !== a); }
+    else if (a.state === 'standby' && a.code === br.code) { releaseAlloc(a.fac, a.alloc); armiesB = armiesB.filter((x) => x !== a); }
+    else a.branchId = null;   // 移動中などの軍隊は直轄として存続
+  });
+  if (br.fac === PLAYER) note(`${br.name}(${names[br.code]})は${why}により失われた`, 'e');
+}
+const facNameFor = (fac) => fac === PLAYER ? names[capitals[fac] || home] + (members(fac).length > 1 ? '圏' : '') : fname(fac);
+const armyNameFor = (fac, br) => `${facNameFor(fac)}${br ? br.name : '直轄'}軍隊`;
+function branchPoolTotal(br) { return coverageOf(br).reduce((t, c) => t + attr1(c), 0); }
+function branchUsedTotal(br) { return coverageOf(br).reduce((t, c) => t + usedAt(br.fac, c), 0); }
+function branchAvailTotal(br) { return coverageOf(br).reduce((t, c) => t + availOf(br.fac, c), 0); }
+function musterTurnsFor(br, amount) {   // 兵力と「統括範囲の平均距離」で決まる。0/1/2ターンの3段階のみ
+  const cov = coverageOf(br); if (!cov.length) return 0;
+  const avgD = cov.reduce((t, c) => t + dist(cen(c), cen(br.code)), 0) / cov.length;
+  const raw = amount / 60000 + avgD / 40;
+  return raw < 0.9 ? 0 : raw < 1.8 ? 1 : 2;
+}
+const UNIT_LABELS = ['第一部隊', '第二部隊', '第三部隊'];   // v26: 1つの本部・支部につき3部隊まで
+function nextUnitNo(br) { const used = new Set(armiesB.filter((a) => a.branchId === br.id).map((a) => a.unitNo || 0)); for (let i = 1; i <= 3; i++) if (!used.has(i)) return i; return 0; }
+function startMuster(fac, branchId, amount) {
+  const br = facOfBranch(branchId); if (!br || owner[br.code] !== fac) return null;
+  if (!nextUnitNo(br)) { if (fac === PLAYER) toast('この統括本部・支部は部隊数の上限（3部隊）に達しています'); return null; }   // v26: 部隊上限
+  if (!branchRange(br.code).some((c) => owner[c] !== fac && hostileF(fac, owner[c]))) { if (fac === PLAYER) toast('この支部・本部の指示範囲に敵対地域がないため、集結命令は出せません'); return null; }   // v28: 敵対地域が範囲内にない支部は集結不可(待機軍隊の滞留防止)
+  const cov = coverageOf(br), avails = cov.map((c) => [c, availOf(fac, c)]);
+  const totA = avails.reduce((t, x) => t + x[1], 0);
+  amount = Math.max(0, Math.min(Math.floor(amount) || 0, totA));
+  if (amount < 1) { if (fac === PLAYER) toast('徴兵できる兵力がありません'); return null; }
+  const alloc = {}; let rest = amount;
+  avails.sort((a, b) => b[1] - a[1]);
+  avails.forEach(([c, av], i) => { const n = i === avails.length - 1 ? rest : Math.min(av, Math.round(amount * av / Math.max(1, totA))); if (n > 0) { alloc[c] = n; rest -= n; } });
+  if (rest > 0) return startMusterAdjust(fac, br, alloc, avails, rest, amount);
+  addAlloc(fac, alloc);
+  const turns = musterTurnsFor(br, amount);
+  const army = { id: ++armyBSeq, fac, branchId: br.id, name: armyNameFor(fac, br) + '・' + UNIT_LABELS[Math.max(0, (nextUnitNo(br) || 1) - 1)], unitNo: nextUnitNo(br) || 1, troops: amount, state: turns === 0 ? 'standby' : 'muster', code: br.code, opId: null, targetCode: null, fromCode: br.code, musterLeft: turns, alloc, parts: [{ branchId: br.id, branchName: br.name, troops: amount, alloc }], mergePlanId: null, opGone: false };
+  armiesB.push(army); idxAddArmy(army);
+  if (fac === PLAYER) note(`${br.name}で徴兵を開始(${fmt(amount)}人・集結まで${turns}ターン)`, 'p');
+  return army;
+}
+function startMusterAdjust(fac, br, alloc, avails, rest, amount) {   // 按分の端数を寄せる
+  for (const [c, av] of avails) { if (rest <= 0) break; const add = Math.min(rest, av - (alloc[c] || 0)); if (add > 0) { alloc[c] = (alloc[c] || 0) + add; rest -= add; } }
+  addAlloc(fac, alloc);
+  const turns = musterTurnsFor(br, amount);
+  const army = { id: ++armyBSeq, fac, branchId: br.id, name: armyNameFor(fac, br) + '・' + UNIT_LABELS[Math.max(0, (nextUnitNo(br) || 1) - 1)], unitNo: nextUnitNo(br) || 1, troops: amount, state: turns === 0 ? 'standby' : 'muster', code: br.code, opId: null, targetCode: null, fromCode: br.code, musterLeft: turns, alloc, parts: [{ branchId: br.id, branchName: br.name, troops: amount, alloc }], mergePlanId: null, opGone: false };
+  armiesB.push(army); idxAddArmy(army);
+  if (fac === PLAYER) note(`${br.name}で徴兵を開始(${fmt(amount)}人・集結まで${turns}ターン)`, 'p');
+  return army;
+}
+const hopKmCache = new Map();
+function hopKm(a, b) {
+  const key = a + '|' + b;
+  if (hopKmCache.has(key)) return hopKmCache.get(key);
+  let r = armyRouteCache.get(key); if (!Array.isArray(r) && armyRouteCache.has(b + '|' + a)) r = [...armyRouteCache.get(b + '|' + a)].reverse();
+  let km;
+  if (Array.isArray(r)) { km = 0; for (let i = 0; i + 1 < r.length; i++) km += dist(r[i], r[i + 1]); }
+  else km = dist(armyPoint(a), armyPoint(b));
+  hopKmCache.set(key, km); return km;
+}
+const pathCache = new Map(); let pathCacheVer = -1;   // v24: 経路探索の結果を使い回す(所有状況が変わったら作り直し)
+function pathTo(fac, from, target) {   // 自領を経由してtargetへ至る「距離(km)最小」の経路。ホップ数最小だと遠回りになるためダイクストラで探索する
+  if (from === target) return null;
+  if (pathCacheVer !== ownerVer) { pathCache.clear(); pathCacheVer = ownerVer; }
+  const pkey = fac + '|' + from + '|' + target;
+  if (pathCache.has(pkey)) return pathCache.get(pkey);
+  const res = pathToInner(fac, from, target);
+  if (pathCache.size > 8000) pathCache.clear();
+  pathCache.set(pkey, res);
+  return res;
+}
+function pathToInner(fac, from, target) {
+  if (Object.hasOwn(seaDistance, from + '|' + target)) {
+    const a = armyPoint(from), b = armyPoint(target), km = dist(a, b);
+    return { path: [from, target], route: seaRoute(from, target), km, sea: true, hopKms: [km], hopTimes: [km / SPEED], hopPts: [null], hopSegs: [null] };
+  }
+  const distMap = new Map([[from, 0]]), prev = new Map(), done = new Set();
+  while (true) {
+    let x = null, best = Infinity;
+    distMap.forEach((d, c) => { if (!done.has(c) && d < best) { best = d; x = c; } });
+    if (x === null || x === target) break;
+    done.add(x);
+    (N[x] || []).forEach((y) => {
+      if (done.has(y) || !canReach(x, y) || (y !== target && owner[y] !== fac)) return;
+      const nd = best + hopKm(x, y);
+      if (nd < (distMap.get(y) ?? Infinity)) { distMap.set(y, nd); prev.set(y, x); }
+    });
+  }
+  if (!prev.has(target)) return null;
+  const path = []; let cur = target; while (cur) { path.unshift(cur); cur = prev.get(cur); }
+  const route = []; let km = 0;
+  const hopKms = [], hopTimes = [], hopPts = [], hopSegs = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i], b = path[i + 1], key = a + '|' + b, rkey = b + '|' + a;
+    let r = armyRouteCache.get(key); if (!Array.isArray(r) && armyRouteCache.has(rkey)) r = [...armyRouteCache.get(rkey)].reverse();
+    if (!Array.isArray(r)) r = [armyPoint(a), armyPoint(b)];
+    const hk = hopKm(a, b); hopKms.push(hk);
+    const si = slowInfo(a, b);
+    hopTimes.push(si ? si.t : hk / SPEED);
+    if (si) {
+      hopPts.push(si.rev ? si.w.map(([t, d]) => [1 - t, 1 - d]).reverse() : si.w);
+      const n = r.length;
+      hopSegs.push(Array.isArray(si.s) ? si.s.map(([s0, s1]) => si.rev ? [n - 1 - s1, n - s0] : [s0, s1]) : []);
+    } else { hopPts.push(null); hopSegs.push(null); }
+    r.forEach((p, j) => { if (j === 0 && route.length) return; if (route.length) km += dist(route[route.length - 1], p); route.push(p); });
+  }
+  return { path, route, km, sea: false, hopKms, hopTimes, hopPts, hopSegs };
+}
+function moveArmyB(army, target, mergePlanId) {
+  const p = pathTo(army.fac, army.code, target); if (!p) return false;
+  { // v30: 宣戦布告なき出兵の禁止。移動先の所有者が戦争状態でも協定中でもない他勢力なら、出兵と同時に宣戦布告する
+    const tg = owner[target];
+    if (tg && tg !== army.fac && !inPact(army.fac, tg) && !hostileF(army.fac, tg)) {
+      if (tg === PLAYER) {
+        if (!eff.hq) return false;   // v14ゲート: 解放前は対プレイヤー出兵自体をしない
+        rel[army.fac] = '敵対'; note(`${fname(army.fac)}が自勢力に宣戦布告`, 'e'); raiseAlert(army.fac, fname(army.fac));
+        if (turnReport) turnReport.wars.push({ fac: army.fac, name: fname(army.fac), power: power(army.fac) });
+      } else if (army.fac === PLAYER) { rel[tg] = '敵対'; note(`自勢力が${fname(tg)}に宣戦布告`, 'p'); }
+      else { npcWars.add([army.fac, tg].sort().join('|')); note(`${fname(army.fac)}が${fname(tg)}に宣戦布告`, 'n'); }
+    }
+  }
+  const o = newArmy(army.fac === PLAYER ? 'player' : 'npc', army.code, target, army.troops, army.fac);
+  o.km = p.km;
+  { // v15: 低速区間と投資バフを足し算で合成し、ホップごとのワープ表から全体のワープ表を作る
+    const cut = army.fac === PLAYER ? 0.15 * (eff.mrch || 0) : 0;
+    const D = Math.max(0.0001, p.hopKms.reduce((t, x) => t + x, 0));
+    const hopT = [], hopW = [];
+    for (let i = 0; i + 1 < p.path.length; i++) {
+      const a = p.path[i], b = p.path[i + 1], siH = slowInfo(a, b);
+      const base = p.hopKms[i] / SPEED, extra = siH ? Math.max(0, siH.t - siH.km / SPEED) : 0;
+      hopT.push(base * (1 - cut) + extra);
+      if (siH) {
+        let r = armyRouteCache.get(a + '|' + b); if (!Array.isArray(r) && armyRouteCache.has(b + '|' + a)) r = [...armyRouteCache.get(b + '|' + a)].reverse();
+        if (Array.isArray(r)) { const n2 = r.length; const ranges = siH.rev ? siH.s.map(([s0, s1]) => [n2 - 1 - s1, n2 - 1 - s0]) : siH.s; hopW.push(warpCached(a, b, r, ranges, cut)); }
+        else hopW.push(null);
+      } else hopW.push(null);
+    }
+    const T = Math.max(0.0001, hopT.reduce((t, x) => t + x, 0));
+    o.eta = Math.max(1, Math.ceil(T));
+    const w = [[0, 0]]; let tc = 0, dc = 0, vtx = 0; const segs = [];
+    for (let i = 0; i + 1 < p.path.length; i++) {
+      if (hopW[i]) hopW[i].forEach(([th, dh]) => { const gt = (tc + th * hopT[i]) / T, gd = (dc + dh * p.hopKms[i]) / D; if (gt > w[w.length - 1][0] && gt < 1) w.push([+gt.toFixed(5), +gd.toFixed(5)]); });
+      (p.hopSegs[i] || []).forEach(([s0, s1]) => segs.push([vtx + s0, vtx + s1]));
+      tc += hopT[i]; dc += p.hopKms[i];
+      const a = p.path[i], b = p.path[i + 1]; let r = armyRouteCache.get(a + '|' + b); if (!Array.isArray(r) && armyRouteCache.has(b + '|' + a)) r = armyRouteCache.get(b + '|' + a);
+      vtx += (Array.isArray(r) ? r.length : 2) - (i === 0 ? 0 : 1);
+    }
+    if (hopW.some((x) => x)) { w.push([1, 1]); o.warpB = w; }
+    if (segs.length) o.slowSegsB = segs;
+  }
+  o.armyBId = army.id; o.mergePlanId = mergePlanId || null;
+  if (p.sea) o.isSea = true; else { o.isSea = false; armyRouteCache.set(army.code + '|' + target, p.route); }
+  if (army.fac === PLAYER) { ops.push(o); note(`${army.name}が${names[army.code]}から${names[target]}へ移動開始(${fmt(army.troops)}人・${o.eta}ターン)`, 'p'); }
+  else launch(o);
+  army.state = 'moving'; army.opId = o.id; army.fromCode = army.code; army.targetCode = target; army.mergePlanId = mergePlanId || null; army.opGone = false;
+  return true;
+}
+function disbandTravelTurns(army, toCode) { const p = pathTo(army.fac, army.code, toCode); return p ? Math.max(1, Math.ceil(p.km / SPEED)) : 2; }
+function disbandArmyB(army) {
+  const br = facOfBranch(army.branchId);
+  if (army.state === 'muster') { disbandingB.push({ fac: army.fac, alloc: army.alloc, restAt: turn, atTurn: turn + REST_TURNS }); }   // v16: 集結中でも動員した兵は休息が必要
+  else { const dest = br && owner[br.code] === army.fac ? br.code : army.code; const tv = disbandTravelTurns(army, dest); disbandingB.push({ fac: army.fac, alloc: army.alloc, restAt: turn + tv, atTurn: turn + tv + REST_TURNS }); }
+  armiesB = armiesB.filter((a) => a !== army);
+  if (army.fac === PLAYER) note(`${army.name}を解散した(兵は帰還後に${REST_TURNS}ターン休息する)`, 'p');
+}
+function disbandPartB(army, idx) {
+  const part = army.parts[idx]; if (!part) return;
+  const br = facOfBranch(part.branchId);
+  const dest = br && owner[br.code] === army.fac ? br.code : army.code;
+  const tvP = disbandTravelTurns(army, dest); disbandingB.push({ fac: army.fac, alloc: part.alloc, restAt: turn + tvP, atTurn: turn + tvP + REST_TURNS });
+  for (const c in part.alloc) army.alloc[c] = Math.max(0, (army.alloc[c] || 0) - part.alloc[c]);
+  army.troops -= part.troops; army.parts.splice(idx, 1);
+  if (army.fac === PLAYER) note(`${army.name}のうち${part.branchName}分(${fmt(part.troops)}人)を解散した`, 'p');
+  if (army.troops <= 0) armiesB = armiesB.filter((a) => a !== army);
+}
+function armyBAnnexed(armyId, c) { const a = armiesB.find((x) => x.id === armyId); if (a) { a.state = 'standby'; a.code = c; a.opId = null; a.targetCode = null; } }
+function armyBSyncTroops(armyId, troops, done) { const a = armiesB.find((x) => x.id === armyId); if (a) { a.troops = troops; if (done) a.opGone = true; } }
+function completeMerge(mp) {
+  const inv = armiesB.filter((a) => a.mergePlanId === mp.id && a.state === 'standby' && a.code === mp.code);
+  if (inv.length < 2) { inv.forEach((a) => { a.mergePlanId = null; }); return; }
+  inv.sort((a, b) => b.troops - a.troops);
+  const base = inv[0];
+  base.troops = inv.reduce((t, a) => t + a.troops, 0);
+  base.parts = inv.flatMap((a) => a.parts); base.alloc = {};
+  base.parts.forEach((p) => { for (const c in p.alloc) base.alloc[c] = (base.alloc[c] || 0) + p.alloc[c]; });
+  const big = base.parts.reduce((m, p) => p.troops > (m ? m.troops : -1) ? p : m, null);
+  base.branchId = big ? big.branchId : base.branchId;
+  base.name = armyNameFor(base.fac, facOfBranch(base.branchId));
+  base.mergePlanId = null;
+  inv.slice(1).forEach((a) => { armiesB = armiesB.filter((x) => x !== a); });
+  if (base.fac === PLAYER) note(`${inv.length}個軍隊が${names[mp.code]}で合流し、${base.name}(${fmt(base.troops)}人)となった`, 'p');
+}
+function syncArmiesB() {
+  // 合流対象に選ばれた移動中の軍隊は、到着(待機化)したら合流地点へ向かう
+  armiesB.forEach((a) => {
+    if (!a.pendingMerge || a.state !== 'standby') return;
+    const mp = mergePlans.find((m) => m.id === a.pendingMerge); a.pendingMerge = null;
+    if (!mp) return;
+    if (a.code === mp.code) a.mergePlanId = mp.id; else moveArmyB(a, mp.code, mp.id);
+  });
+  const allOps = [...ops, ...npcOps];
+  armiesB = armiesB.filter((a) => {
+    if (a.state === 'muster' || a.state === 'standby') return true;
+    if (a.opGone) {   // v15: 戦闘に敗北した軍隊は解散する(数ターン前の位置に戻って待機化はしない)
+      if (a.troops > 0) { const br = facOfBranch(a.branchId); const dest = br && owner[br.code] === a.fac ? br.code : a.code; const tvD = disbandTravelTurns(a, dest); disbandingB.push({ fac: a.fac, alloc: a.alloc, restAt: turn + tvD, atTurn: turn + tvD + REST_TURNS }); }
+      if (a.fac === PLAYER) note(`${a.name}は戦闘に敗北し、解散した(生存者は帰還後に${REST_TURNS}ターン休息する)`, 'e');
+      return false;
+    }
+    const o = allOps.find((x) => x.id === a.opId);
+    if (o) {
+      a.troops = o.troops;
+      if (o.arrived) {
+        if (occ[o.to] && occ[o.to].army === o) { a.state = 'occupying'; a.code = o.to; }
+        else if (owner[o.to] === a.fac) { a.state = 'standby'; a.code = o.to; a.opId = null; }
+      }
+      return a.troops > 0;
+    }
+    if (a.troops <= 0) return false;   // 戦闘で全滅
+    if (a.state === 'occupying') { a.state = 'standby'; a.code = owner[a.targetCode] === a.fac ? a.targetCode : a.fromCode; }
+    else { a.state = 'standby'; if (owner[a.code] !== a.fac) a.code = a.fromCode; }
+    a.opId = null; a.opGone = false; a.mergePlanId = null; a.pendingMerge = null;   // v15: 合流指定が残ると移動できなくなるため解除
+    return owner[a.code] === a.fac || a.state === 'standby';
+  });
+  mergePlans = mergePlans.filter((mp) => {
+    const inv = armiesB.filter((a) => a.mergePlanId === mp.id);
+    if (inv.length < 2) { inv.forEach((a) => { a.mergePlanId = null; a.pendingMerge = null; }); return false; }   // v15: 残り1隊以下なら合流は取り消し、軍隊を自由にする
+    if (inv.every((a) => a.state === 'standby' && a.code === mp.code)) { completeMerge(mp); return false; }
+    // v15: 合流地点へ向かっていない待機軍隊は向かわせる。到達経路がなければ合流から外す
+    inv.forEach((a) => { if (a.state === 'standby' && a.code !== mp.code && !a.opId) { if (!moveArmyB(a, mp.code, mp.id)) { a.mergePlanId = null; a.pendingMerge = null; } } });
+    return true;
+  });
+  // 自領でなくなった町に待機している軍隊は失われる
+  armiesB = armiesB.filter((a) => {
+    if ((a.state === 'standby' || a.state === 'muster') && owner[a.code] !== a.fac) { releaseAlloc(a.fac, a.alloc); return false; }
+    return true;
+  });
+}
+function resetBranchSystem() {
+  branches = []; armiesB = []; townUsed = {}; disbandingB = []; mergePlans = []; npcInv = {};
+  ownSince = {}; Object.keys(owner).forEach((c) => { ownSince[c] = 0; }); prevOwnerSnap = { ...owner };
+  orderUI = { mode: null, armyId: null, target: null, mergeStep: 0, mergePoint: null, mergeSel: new Set(), disbandConfirm: null, partConfirm: null, musterVal: {}, placeSel: null, placeMsg: '' };
+  branchMarkers.forEach((m) => m.marker.remove()); branchMarkers = [];
+  hideOrderBar();
+}
+let turnArmyIdx = null, turnBranchIdx = null;   // v24: ターン内だけ使う軍隊・支部の索引(全件走査の繰り返しを避ける)
+function idxAddArmy(a) { if (!turnArmyIdx) return; let x = turnArmyIdx.byBranch.get(a.branchId); if (!x) { x = []; turnArmyIdx.byBranch.set(a.branchId, x); } x.push(a); let y = turnArmyIdx.byFac.get(a.fac); if (!y) { y = []; turnArmyIdx.byFac.set(a.fac, y); } y.push(a); }
+function branchTurn() {
+  if (!started) return;
+  // 所有者の変化を記録(設置条件「自領になって3ターン以上」の判定用)
+  for (const c in owner) { if (prevOwnerSnap[c] !== owner[c]) { ownSince[c] = turn; prevOwnerSnap[c] = owner[c]; } }
+  // 支部所在地が他勢力のものになったら、支部は譲渡されず破壊される
+  [...branches].forEach((br) => { if (owner[br.code] !== br.fac) destroyBranch(br, '設置自治体が占領された'); });
+  // 統括本部の解放: プレイヤーは開始自治体に自動設置
+  if (eff.hq && home && owner[home] === PLAYER && !branches.some((b) => b.fac === PLAYER && b.hq)) {
+    installBranch(PLAYER, home, true); note(`統括本部を${names[home]}に設置した。内政マップから統括支部を設置できる`, 'p');
+  }
+  facs().filter((f) => f !== PLAYER).forEach((f) => { if (npcInv[f] && npcInv[f].hq && capitals[f] && owner[capitals[f]] === f && !branches.some((b) => b.fac === f && b.hq)) installBranch(f, capitals[f], true); });
+  // 集結の進行
+  armiesB.forEach((a) => { if (a.state === 'muster') { a.musterLeft--; if (a.musterLeft <= 0) { a.state = 'standby'; if (a.fac === PLAYER) note(`${a.name}の集結が完了し、待機中となった`, 'p'); } } });
+  // 解散した兵の帰還と休息(帰還=経路時間、その後REST_TURNS休息してから再徴兵可能になる)
+  disbandingB = disbandingB.filter((d) => { if (turn >= d.atTurn) { releaseAlloc(d.fac, d.alloc); return false; } return true; });
+  syncArmiesB();
+  // NPC: 投資(統括本部)と支部の利用(非表示)
+  turnArmyIdx = { byBranch: new Map(), byFac: new Map() }; armiesB.forEach(idxAddArmy);   // v24: 索引を1回作って使い回す
+  turnBranchIdx = new Map(); branches.forEach((b) => { let x = turnBranchIdx.get(b.fac); if (!x) { x = []; turnBranchIdx.set(b.fac, x); } x.push(b); });
+  facs().filter((f) => f !== PLAYER && members(f).length).forEach(npcBranchAI);
+  turnArmyIdx = null; turnBranchIdx = null;
+  syncArmiesB();
+}
+function npcHqCost(f) { return 0.5 + incomeOf(f) * 2.5; }
+function tryBuyNpcHq(f) {   // v16: 統括本部は設置可能になったら最優先で設置する(ランダム判定なし)
+  npcInv[f] = npcInv[f] || {};
+  if (npcInv[f].hq) return true;
+  const cost = npcHqCost(f);
+  if ((funds[f] || 0) >= cost) { funds[f] -= cost; npcInv[f].hq = 1; return true; }
+  return false;
+}
+function npcBranchAI(f) {
+  npcInv[f] = npcInv[f] || {};
+  if (!npcInv[f].hq) { tryBuyNpcHq(f); return; }
+  // 支部設置(1ターンに最大1つ)
+  const elig = eligibleBranchTowns(f);
+  if (elig.length && (funds[f] || 0) >= branchCost(f) && Math.random() < 0.5) { funds[f] -= branchCost(f); installBranch(f, elig[Math.floor(Math.random() * elig.length)], false); }
+  ((turnBranchIdx && turnBranchIdx.get(f)) || branches.filter((b) => b.fac === f)).forEach((br) => {
+    // v29: 戦争の点火。範囲内に敵対地域がない場合でも、範囲内の他勢力(協定なし)へ低確率で宣戦布告する。
+    // (v28の集結ゲートだけだと「戦争→侵攻→軍隊→集結に戦争が必要」のデッドロックで戦争が一切始まらなくなっていた)
+    if (!branchRange(br.code).some((c) => owner[c] !== f && hostileF(f, owner[c]))) {
+      const foe = branchRange(br.code).map((c) => owner[c]).find((g) => g && g !== f && g !== PLAYER && !inPact(f, g));
+      if (foe && branchAvailTotal(br) >= 300 && Math.random() < 0.015) npcWars.add([f, foe].sort().join('|'));
+    }
+    const mine2 = ((turnArmyIdx && turnArmyIdx.byBranch.get(br.id)) || armiesB.filter((a) => a.branchId === br.id)).filter((a) => a.state === 'muster' || a.state === 'standby');
+    if (!mine2.length && branchAvailTotal(br) >= 300 && Math.random() < 0.5) startMuster(f, br.id, branchAvailTotal(br) * (0.4 + Math.random() * 0.2));
+    // 合流: 同じ支部の待機軍隊が複数あれば支部所在地で合流させる
+    const st = ((turnArmyIdx && turnArmyIdx.byBranch.get(br.id)) || armiesB.filter((a) => a.branchId === br.id)).filter((a) => a.state === 'standby');
+    if (st.length >= 2 && Math.random() < 0.3 && !mergePlans.some((mp) => mp.fac === f)) {
+      const mp = { id: ++mergeSeq, fac: f, code: br.code, armyIds: st.map((a) => a.id) };
+      mergePlans.push(mp);
+      st.forEach((a) => { if (a.code === br.code) a.mergePlanId = mp.id; else moveArmyB(a, br.code, mp.id); });
+    }
+  });
+  // 待機中の軍隊を前線へ
+  ((turnArmyIdx && turnArmyIdx.byFac.get(f)) || armiesB.filter((a) => a.fac === f)).filter((a) => a.state === 'standby' && !a.mergePlanId).forEach((a) => {
+    if (Math.random() > 0.45) return;
+    const near = new Set(); const wide = coverageMapWide(a.code, f, 2);
+    wide.forEach((_, c) => (N[c] || []).forEach((d) => { if (owner[d] && owner[d] !== f && !inPact(f, owner[d]) && (owner[d] !== PLAYER || eff.hq)) near.add(d); }));
+    const cands = [...near].filter((t) => pathTo(f, a.code, t)).sort((x, y) => attr1(x) - attr1(y));
+    if (cands.length) moveArmyB(a, cands[0], null);
+  });
+}
+/* ---------- マーカー・集中線 ---------- */
+// v17: LucideアイコンをSVG文字列として使うためのヘルパー
+function lucideNode(name) {
+  if (!window.lucide || !lucide.icons) return null;
+  const ic = lucide.icons[name];
+  if (!ic) return null;
+  const kids = Array.isArray(ic) ? ic : (ic.children || []);
+  return kids.map((pair) => { const tag = pair[0], attrs = pair[1] || {}; return `<${tag}${Object.entries(attrs).map(([k, v]) => ` ${k}="${v}"`).join('')}/>`; }).join('');
+}
+function lucideSvg(name, color, size) {
+  const inner = lucideNode(name);
+  if (inner === null) return null;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+}
+const lucideImgPending = new Set();
+function addLucideImage(mp, id, name) {   // マップのシンボルレイヤー用(SDF画像として登録し、勢力色で塗れるようにする)
+  if (mp.hasImage(id) || lucideImgPending.has(mp._container.id + ':' + id)) return;
+  const inner = lucideNode(name); if (inner === null) return;
+  lucideImgPending.add(mp._container.id + ':' + id);
+  const img = new Image();
+  img.onload = () => { lucideImgPending.delete(mp._container.id + ':' + id); if (!mp.hasImage(id)) { try { mp.addImage(id, img, { sdf: true }); } catch (e) { /* 登録済み */ } } mp.triggerRepaint(); };
+  img.onerror = () => lucideImgPending.delete(mp._container.id + ':' + id);
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`);
+}
+const branchIconsOk = () => true;   // v23: 本部・支部のマークはCanvas生成に変えたため、常にシンボルレイヤーで描く
+// v23: 本部=◎・支部=〇・合流地点=◆ の簡素なマークをCanvasで生成する(外部アイコン不要・ちらつきにくい)
+function ensureMarkImages(mp) {
+  const mk = (id, draw) => { if (mp.hasImage(id)) return; const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); draw(x); try { mp.addImage(id, x.getImageData(0, 0, 48, 48), { sdf: true }); } catch (e) {} };
+  mk('mark-hq', (x) => { x.strokeStyle = '#fff'; x.lineWidth = 5.5; x.beginPath(); x.arc(24, 24, 16.5, 0, Math.PI * 2); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(24, 24, 6.5, 0, Math.PI * 2); x.fill(); });
+  mk('mark-branch', (x) => { x.strokeStyle = '#fff'; x.lineWidth = 5.5; x.beginPath(); x.arc(24, 24, 16, 0, Math.PI * 2); x.stroke(); });
+  mk('mark-merge', (x) => { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(24, 5); x.lineTo(43, 24); x.lineTo(24, 43); x.lineTo(5, 24); x.closePath(); x.fill(); });
+}
+// v24: マーカーを地図に貼り付けたように連動させる係数(ズーム8で1倍、地図と同じく1レベルで正確に2倍/半分になる)
+function zoomFactor(z) { return Math.pow(2, z - 8); }
+// v21: 表示割合(ズーム連動)。広域では全体の5%だけ、拡大するほど増え、近距離では全部出す
+function viewFrac(z) { return z < 5.5 ? 0.05 : z < 6.5 ? 0.10 : z < 7.5 ? 0.25 : z < 8.5 ? 0.50 : z < 9.5 ? 0.75 : 1; }
+function inViewPad(mp, pt, pad) {
+  const b = mp.getBounds(), mx = (b.getEast() - b.getWest()) * pad, my = (b.getNorth() - b.getSouth()) * pad;
+  return pt && pt[0] >= b.getWest() - mx && pt[0] <= b.getEast() + mx && pt[1] >= b.getSouth() - my && pt[1] <= b.getNorth() + my;
+}
+function branchFeatures() {   // pri(表示優先度)と fs(勢力規模)を持たせ、間引きに使う
+  const feats = [];
+  branches.forEach((br) => { const fs = members(br.fac).length; feats.push({ type: 'Feature', properties: { bid: br.id, icon: br.hq ? 'mark-hq' : 'mark-branch', col: br.hq ? '#f2d27a' : colorOf(br.fac), label: br.hq ? (br.fac === PLAYER ? '統括本部' : fname(br.fac) + ' 統括本部') : br.name, hq: br.hq ? 1 : 0, pri: br.hq ? 3 : (br.fac === PLAYER ? 2 : (fs >= 8 ? 1.5 : 1)), fs }, geometry: { type: 'Point', coordinates: armyPoint(br.code) } }); });
+  mergePlans.forEach((mp) => feats.push({ type: 'Feature', properties: { bid: 0, icon: 'mark-merge', col: '#e8b93a', label: '合流地点', hq: 0, pri: 2, fs: 0 }, geometry: { type: 'Point', coordinates: armyPoint(mp.code) } }));
+  return feats;
+}
+function thinBranchFeatures(mp) {   // v21: 画面内+優先度順に、ズームに応じた割合だけ残す(低スペックPC対策)
+  const all = branchFeatures();
+  const keepN = Math.max(1, Math.ceil(all.length * viewFrac(mp.getZoom())));
+  const inView = all.filter((f) => inViewPad(mp, f.geometry.coordinates, 0.2));
+  inView.sort((a, b) => (b.properties.pri - a.properties.pri) || (b.properties.fs - a.properties.fs));
+  return inView.slice(0, keepN);
+}
+const branchZoomReg = new Set();
+function ensureBranchLayer(mp, srcId) {   // 本部・支部・合流地点を1つのGeoJSONレイヤーで描く(一括設置でも軽い)
+  ensureMarkImages(mp);   // v23: ◎・〇・◆マーク(Canvas生成)
+  if (!mp.getSource(srcId)) {
+    mp.addSource(srcId, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    if (mp.getLayer(srcId + '-dot')) mp.removeLayer(srcId + '-dot');   // v23: 〇の中が塗り潰れないよう旧ドット下地は使わない
+    mp.addLayer({ id: srcId + '-sym', type: 'symbol', source: srcId, layout: {
+      'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 4, ['*', ['case', ['==', ['get', 'hq'], 1], 0.15, 0.12], 0.0625], 8, ['case', ['==', ['get', 'hq'], 1], 0.15, 0.12], 12, ['*', ['case', ['==', ['get', 'hq'], 1], 0.15, 0.12], 16]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map',
+      'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['exponential', 2], ['zoom'], 4, 0.44, 8, 7, 12, 112], 'text-offset': [0, 1.8], 'text-anchor': 'top', 'text-allow-overlap': true, 'text-ignore-placement': true },
+      paint: { 'icon-color': ['get', 'col'], 'icon-halo-color': 'rgba(0,0,0,0.9)', 'icon-halo-width': 2, 'text-color': '#f5f6f7', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 } });
+  }
+  let feats; try { feats = thinBranchFeatures(mp); } catch (e) { feats = branchFeatures(); }   // v21: 間引きに失敗しても全件表示に倒す(マーク消失防止)
+  mp.getSource(srcId).setData({ type: 'FeatureCollection', features: feats });
+  const regKey = mp._container.id + ':' + srcId;
+  if (!branchZoomReg.has(regKey)) { branchZoomReg.add(regKey); const re = () => { if (mp.getSource(srcId)) { let f2; try { f2 = thinBranchFeatures(mp); } catch (e) { f2 = branchFeatures(); } mp.getSource(srcId).setData({ type: 'FeatureCollection', features: f2 }); } }; mp.on('zoomend', re); mp.on('moveend', re); }
+}
+function renderBranchMarkers() {
+  if (!map.getSource('m')) return;
+  // v26: 統括本部・支部・統括範囲は内政マップ表示に一本化した。軍事マップには集結中の集中線だけを残す
+  if (!map.getSource('muster-lines')) { map.addSource('muster-lines', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }); map.addLayer({ id: 'muster-lines', type: 'line', source: 'muster-lines', paint: { 'line-color': '#f2d27a', 'line-width': 1.2, 'line-opacity': 0.4, 'line-dasharray': [2, 2] } }); }
+  const feats = [];
+  armiesB.filter((a) => a.state === 'muster').forEach((a) => { const br = facOfBranch(a.branchId); if (!br) return; coverageOf(br).forEach((c) => { if (c !== br.code) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [cen(c), cen(br.code)] } }); }); });
+  map.getSource('muster-lines').setData({ type: 'FeatureCollection', features: feats });
+}
+// v16: 軍事マップにも統括本部・支部の統括範囲を表示する(自勢力は濃く、他勢力は薄く)
+let lastRangeSig = '';
+function updateWarRanges() {
+  if (!geo || !map.getSource('m')) return;
+  const rsig = branches.map((b) => b.fac + '@' + b.code).join(',');
+  if (rsig === lastRangeSig && map.getSource('branch-ranges')) return;   // v18: 支部構成が同じなら再構築しない
+  lastRangeSig = rsig;
+  const feats = [], seen = new Set();   // v24: 同じ勢力の範囲が重なる自治体は1フィーチャにまとめる
+  branches.forEach((br) => { branchRange(br.code).forEach((c) => { const k = br.fac + '|' + c; if (seen.has(k)) return; seen.add(k); const f = gfeat(c); if (f) feats.push({ type: 'Feature', properties: { col: colorOf(br.fac), own: br.fac === PLAYER ? 1 : 0 }, geometry: f.geometry }); }); });
+  if (!map.getSource('branch-ranges')) {
+    map.addSource('branch-ranges', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
+    const before = map.getLayer('line') ? 'line' : undefined;
+    map.addLayer({ id: 'branch-ranges-fill', type: 'fill', source: 'branch-ranges', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': ['case', ['==', ['get', 'own'], 1], 0.20, 0.10] } }, before);
+    map.addLayer({ id: 'branch-ranges-line', type: 'line', source: 'branch-ranges', paint: { 'line-color': ['get', 'col'], 'line-width': 1.4, 'line-opacity': ['case', ['==', ['get', 'own'], 1], 0.85, 0.45] } }, before);
+  } else map.getSource('branch-ranges').setData({ type: 'FeatureCollection', features: feats });
+}
+/* ---------- 指示バー ---------- */
+function showOrderBar(text, okLabel) { $('orderBarText').textContent = text; $('orderBarOk').textContent = okLabel || '完了'; $('orderBar').hidden = false; }
+function hideOrderBar() { const b = $('orderBar'); if (b) b.hidden = true; }
+function cancelOrderMode() { orderUI.mode = null; orderUI.armyId = null; orderUI.target = null; orderUI.mergeStep = 0; orderUI.mergePoint = null; hideOrderBar(); }
+$('orderBarCancel').addEventListener('click', () => { cancelOrderMode(); renderGame(); });
+$('orderBarOk').addEventListener('click', () => {
+  if (orderUI.mode === 'move' && orderUI.armyId && orderUI.target) {
+    const a = armiesB.find((x) => x.id === orderUI.armyId);
+    if (a && a.state === 'standby') { if (!moveArmyB(a, orderUI.target, null)) toast('その自治体へは自領を通る経路がありません'); }
+    cancelOrderMode();
+  } else if (orderUI.mode === 'mergePoint' && orderUI.mergePoint) {
+    orderUI.mode = 'mergeArmies'; orderUI.mergeStep = 2; hideOrderBar(); toast('合流させる軍隊を選んで「合流を実行」を押してください');
+  }
+  renderGame();
+});
+map.on('click', 'fill', (e) => {
+  if (!orderUI.mode) return;
+  const code = e.features[0].properties.__code;
+  if (orderUI.mode === 'move' && orderUI.armyId && map.getLayer('armies-sym')) {   // v26: 敵軍の三角マーカーをクリックしたら、その軍隊を迎撃目標にする
+    const bb = [[e.point.x - 7, e.point.y - 7], [e.point.x + 7, e.point.y + 7]];
+    const hit = map.queryRenderedFeatures(bb, { layers: ['armies-sym'] })[0];
+    if (hit) {
+      const p = hit.properties;
+      if (p.kind === 'op') { const o2 = [...ops, ...npcOps].find((x) => x.id === p.oid); if (o2 && fOf(o2) !== PLAYER) { orderUI.target = o2.to; const an = armiesB.find((x) => x.id === orderUI.armyId); showOrderBar(`${an ? an.name : '軍隊'}の移動目標: 敵軍「${lbl(o2)}」を追い、その目的地 ${names[o2.to]} へ移動します(よければ「完了」)`, '完了'); return; } }
+      else if (p.kind === 'ab') { const a = armiesB.find((x) => x.id === Number(p.aid)); if (a && a.fac !== PLAYER && (a.state === 'standby' || a.state === 'muster')) { orderUI.target = a.code; const an = armiesB.find((x) => x.id === orderUI.armyId); showOrderBar(`${an?.name || '軍隊'}の移動先: ${names[a.code]}(敵軍隊 ${a.name} を目標に迎撃) よければ「完了」`, '完了'); return; } }
+    }
+  }
+  if (orderUI.mode === 'move') { orderUI.target = code; showOrderBar(`${armiesB.find((x) => x.id === orderUI.armyId)?.name || '軍隊'}の移動先: ${names[code]}(よければ「完了」)`, '完了'); }
+  else if (orderUI.mode === 'mergePoint') { if (owner[code] === PLAYER) { orderUI.mergePoint = code; showOrderBar(`合流地点: ${names[code]}(よければ「完了」)`, '完了'); } else toast('合流地点は自勢力の領土内から選んでください'); }
+});
+/* ---------- v26: 軍隊マーカーのホバー情報 ---------- */
+let armyPopup = null, lastHoverAt = 0;
+map.on('mousemove', (e) => {
+  const nowMs = performance.now(); if (nowMs - lastHoverAt < 90) return; lastHoverAt = nowMs;
+  if (!map.getLayer('armies-sym')) return;
+  const bb = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
+  const hit = map.queryRenderedFeatures(bb, { layers: ['armies-sym'] })[0];
+  if (!hit) { if (armyPopup) { armyPopup.remove(); armyPopup = null; } map.getCanvas().style.cursor = ''; return; }
+  const p = hit.properties; let html = '';
+  if (p.kind === 'op') { const o = [...ops, ...npcOps].find((x) => x.id === p.oid); if (o) html = armyDescription(o); }
+  else if (p.kind === 'ab') { const a = armiesB.find((x) => x.id === Number(p.aid)); if (a) html = `<b>${a.name}</b><br>${fmt(a.troops)}人・${a.state === 'muster' ? '集結中' : '待機中'}（${names[a.code]}）`; }
+  if (!html) return;
+  if (!armyPopup) armyPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'army-popup' });
+  armyPopup.setLngLat(hit.geometry.coordinates).setHTML(html).addTo(map);
+  map.getCanvas().style.cursor = orderUI.mode === 'move' ? 'pointer' : '';
+});
+
+/* ---------- 内政マップ: 支部設置の選択 ---------- */
+function refreshAdminStates() {
+  if (!adminMap.getSource('admin-municipalities')) return;
+  Object.keys(names).forEach((c) => adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, { sel: !!(orderUI.placeSel && orderUI.placeSel.has(c)), br: branches.some((b) => b.fac === PLAYER && b.code === c) }));
+  updateAdminStates();
+}
+adminMap.on('click', (e) => {   // v27: 内政マップのクリック(支部マーク=統括範囲の表示切替 / 自治体=選択)
+  if (orderUI.placeSel) return;   // 支部設置モード中は設置側の処理に任せる
+  const bb = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
+  const hitB = adminMap.getLayer('abranches-sym') ? adminMap.queryRenderedFeatures(bb, { layers: ['abranches-sym'] })[0] : null;
+  if (hitB && Number(hitB.properties.bid)) {
+    const bid = Number(hitB.properties.bid);
+    adminRangeSel = adminRangeSel === bid ? null : bid;
+    updateAdminStates();
+    return;
+  }
+  const hitT = adminMap.getLayer('admin-fill') ? adminMap.queryRenderedFeatures(e.point, { layers: ['admin-fill'] })[0] : null;
+  if (hitT) { adminRangeSel = null; updateAdminStates(); select(hitT.properties.__code); }
+  else if (adminRangeSel !== null) { adminRangeSel = null; updateAdminStates(); }
+});
+adminMap.on('click', 'admin-fill', (e) => {
+  if (!orderUI.placeSel) return;
+  const code = e.features[0].properties.__code;
+  if (orderUI.placeSel.has(code)) orderUI.placeSel.delete(code);
+  else if (eligibleBranchTowns(PLAYER).includes(code)) orderUI.placeSel.add(code);
+  else { toast('その自治体は設置条件を満たしていません(隣接する自治体に他の統括本部・支部がないこと)'); return; }
+  refreshAdminStates(); renderBranchTab();
+});
+function renderBranchTab() {
+  const el = $('branchBody'); if (!el) return;
+  if (!started) { el.innerHTML = '<p>開始後に表示されます</p>'; return; }
+  if (!eff.hq) { el.innerHTML = `<p class="sub">統括支部は、財政・投資で「統括本部」を解放すると設置できるようになります。${inv.hq ? '(統括本部は購入済み。次のターンから有効になります)' : ''}</p>`; return; }
+  const mineB = branches.filter((b) => b.fac === PLAYER);
+  const hq = mineB.find((b) => b.hq);
+  let h = hq ? `<div class="row"><span>🏯 統括本部</span><span><b>${names[hq.code]}</b> <button class="sm" data-oact="showRange" data-v="${hq.id}">範囲</button></span></div>` : '<p class="bad">統括本部が失われています。再設置は次のターンに開始自治体が自領であれば自動で行われます。</p>';
+  h += mineB.filter((b) => !b.hq).map((b) => `<div class="row"><span>⚑ ${b.name}</span><span><b>${names[b.code]}(範囲${branchRange(b.code).length}町村)</b> <button class="sm" data-oact="showRange" data-v="${b.id}">範囲</button></span></div>`).join('') || '<p class="sub">統括支部はまだありません</p>';
+  if (orderUI.placeSel) {
+    const cost = branchCost(PLAYER), n = orderUI.placeSel.size;
+    h += `<h2>支部を設置する自治体を選択中(${n}件・合計 ${fmtM(cost * n)})</h2><p class="sub">内政マップ上で自治体をクリックして選択/解除します。条件:隣接する自治体に他の統括本部・支部がないこと(指示範囲どうしの重なりは問題ありません)。建設業従業者は使いません。</p>` +
+      `<div class="row"><button class="sm" data-oact="placeOk" ${n ? '' : 'disabled'}>確定(${n}件を一括設置)</button><button class="sm" data-oact="placeCancel">キャンセル</button></div>`;
+  } else {
+    h += `<h2>統括支部の設置</h2><p class="sub">設置費 ${fmtM(branchCost(PLAYER))}/箇所。内政マップ上で複数の自治体を選んで一括設置できます。</p><button class="sm" data-oact="placeStart">支部を設置する</button>`;
+    if (orderUI.placeMsg) h += `<p class="bad" style="color:#ffb3ab;font-weight:700;margin-top:8px">${orderUI.placeMsg}</p>`;
+  }
+  el.innerHTML = h;
+  refreshAdminStates();
+}
+/* ---------- 指示命令タブ ---------- */
+const STATE_JA = { muster: '集結中', standby: '待機中', moving: '移動中', occupying: '仮占領中' };
+function armyBRow(a) {
+  const br = facOfBranch(a.branchId);
+  const loc = a.state === 'moving' ? `${names[a.fromCode]}→${names[a.targetCode]}` : a.state === 'occupying' ? `${names[a.code]}を仮占領中` : names[a.code];
+  let btns = '';
+  if (a.state === 'standby') btns += `<button class="sm" data-oact="move" data-v="${a.id}">移動</button> `;
+  if (a.mergePlanId) btns += `<span class="state-chip muster">合流指定中</span> `;
+  if (a.state === 'muster' || a.state === 'standby') {
+    if (orderUI.disbandConfirm === a.id) btns += `<button class="sm" data-oact="disbandOk" data-v="${a.id}">完了(解散する)</button> <button class="sm" data-oact="disbandNo">やめる</button>`;
+    else btns += `<button class="sm" data-oact="disband" data-v="${a.id}">解散</button>`;
+  }
+  let parts = '';
+  if (a.parts.length > 1) parts = '<div class="sub" style="margin-top:4px">構成(支部ごとに解散・残留を選べます)</div>' + a.parts.map((p, i) => `<div class="row"><span>${p.branchName} ${fmt(p.troops)}人</span>${orderUI.partConfirm === a.id + ':' + i ? `<span><button class="sm" data-oact="partOk" data-v="${a.id}:${i}">完了(解散)</button> <button class="sm" data-oact="disbandNo">やめる</button></span>` : `<button class="sm" data-oact="partDisband" data-v="${a.id}:${i}">解散</button>`}</div>`).join('');
+  return `<div class="armyB-card"><div class="row"><span><b>${a.name}</b></span><span class="state-chip ${a.state}">${STATE_JA[a.state]}${a.state === 'muster' ? `(あと${Math.max(0, a.musterLeft)}ターン)` : ''}</span></div>` +
+    `<div class="row"><span>${fmt(a.troops)}人・${loc}</span><span>${btns}</span></div>${parts}</div>`;
+}
+function renderOrders() {
+  const el = $('orders'); if (!el) return;
+  if (!started) { el.innerHTML = '<p>開始後に表示されます</p>'; return; }
+  if (!eff.hq) { el.innerHTML = `<p class="sub">指示命令は、財政・投資で「統括本部」を解放すると使えるようになります。統括本部が各統括支部への指示権限を与えます。${inv.hq ? '(購入済み。次のターンから有効)' : ''}</p>`; return; }
+  syncArmiesB();
+  const mineB = branches.filter((b) => b.fac === PLAYER);
+  let h = `<div class="row"><span>全支部へ一括徴兵(空き兵力の割合)</span><span class="pctgrid3">${[25, 50, 100].map((p) => `<button class="sm" data-oact="musterAll" data-v="${p}">${p}%</button>`).join('')}</span></div>`;
+  const eligArmies = armiesB.filter((a) => a.fac === PLAYER && (a.state === 'standby' || a.state === 'moving') && !a.mergePlanId);
+  if (orderUI.mode === 'mergeArmies') {
+    h += `<h2>合流: 軍隊の選択(合流地点 ${names[orderUI.mergePoint]})</h2>` + eligArmies.map((a) => `<label class="row"><span><input type="checkbox" class="mgSel" value="${a.id}" ${orderUI.mergeSel.has(a.id) ? 'checked' : ''}> ${a.name} ${fmt(a.troops)}人(${STATE_JA[a.state]})</span></label>`).join('') +
+      `<div class="row"><button class="sm" data-oact="mergeExec">合流を実行</button><button class="sm" data-oact="mergeCancel">中止</button></div>`;
+  } else if (eligArmies.length >= 2) h += `<div class="row"><span>合流(待機中・移動中の軍隊が${eligArmies.length}隊)</span><button class="sm" data-oact="mergeStart">合流を開始</button></div>`;
+  const orphans = armiesB.filter((a) => a.fac === PLAYER && !facOfBranch(a.branchId));
+  const groups = [...mineB.map((b) => ({ br: b, list: armiesB.filter((a) => a.fac === PLAYER && a.branchId === b.id) })), ...(orphans.length ? [{ br: null, list: orphans }] : [])];
+  h += '<div class="listbox tall">' + groups.map(({ br, list }) => {
+    const tot = br ? branchPoolTotal(br) : 0, used = br ? branchUsedTotal(br) : 0, avail = br ? branchAvailTotal(br) : 0;
+    const val = br ? (orderUI.musterVal[br.id] ?? Math.floor(avail / 2)) : 0;
+    const est = br ? musterTurnsFor(br, Math.min(val, avail)) : 0;
+    const hasFoe = br ? branchRange(br.code).some((c) => owner[c] !== PLAYER && hostileF(PLAYER, owner[c])) : true;   // v28
+    return `<div class="branch-card"><h3>${br ? (br.hq ? '🏯 ' : '⚑ ') + br.name : '直轄(支部なし)'}</h3>` +
+      (br ? `<div class="row"><span>設置: ${names[br.code]}・指示範囲 ${branchRange(br.code).length}町村(自領 ${coverageOf(br).length})・部隊 ${list.length}/3</span><b>兵力 ${fmt(used)} / ${fmt(tot)}人</b></div><div class="vbar"><i style="width:${tot ? Math.min(100, used / tot * 100) : 0}%"></i></div><div class="sub">使用状況(棒グラフ)。徴兵可能 ${fmt(avail)}人・平均距離から見た集結は最大2ターン${hasFoe ? '' : '<br><span class="bad">指示範囲に敵対地域がないため集結できません</span>'}</div>` +
+      `<div class="row"><span>徴兵する兵力</span><b id="mv-${br.id}">${fmt(Math.min(val, avail))}人(集結 約${est}ターン)</b></div>` +
+      `<input type="range" class="mRange" data-b="${br.id}" min="0" max="${avail}" step="${Math.max(1, Math.floor(avail / 200))}" value="${Math.min(val, avail)}" style="width:100%">` +
+      `<div class="muster-ctl"><div class="muster-num"><input type="number" class="mNum" data-b="${br.id}" min="0" max="${avail}" value="${Math.min(val, avail)}"> 人</div><div class="muster-pcts">${[10, 25, 50, 100].map((p) => `<button class="sm" data-oact="mPct" data-v="${br.id}:${p}">${p}%</button>`).join('')}</div><button class="sm muster-go" data-oact="muster" data-v="${br.id}">徴兵する</button></div>` : '') +
+      (list.map(armyBRow).join('') || '<p class="sub">軍隊なし</p>') + '</div>';
+  }).join('') + '</div>';
+  el.innerHTML = h || '<p>統括支部がありません。内政マップの「統括支部」タブから設置してください。</p>';
+}
+/* ---------- 指示命令UIのイベント ---------- */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-oact]'); if (!b || busy) return;
+  const act = b.dataset.oact, v = b.dataset.v;
+  if (act === 'placeStart') {
+    const elig = eligibleBranchTowns(PLAYER);
+    if (!elig.length) { orderUI.placeMsg = '設置条件を満たす自治体がありません(条件:隣接する自治体に他の統括本部・支部がないこと)。既存の支部と隣り合わない自領に設置できます。'; note('統括支部を設置できる自治体がありません', 'e'); renderBranchTab(); return; }
+    orderUI.placeMsg = ''; orderUI.placeSel = new Set();
+    setMapMode('admin');
+    $('adminBanner').textContent = '内政マップ上から設置したい自治体を選択してください(条件を満たす自治体のみ選択できます)。選んだら「統括支部」タブの確定ボタンで一括設置します。';
+    $('adminBanner').hidden = false;
+    renderBranchTab(); return;
+  }
+  if (act === 'showRange') { adminRangeSel = adminRangeSel === +v ? null : +v; setMapMode('admin'); setTimeout(() => { updateAdminStates(); const br = facOfBranch(+v); if (br) adminMap.flyTo({ center: armyPoint(br.code), zoom: Math.max(adminMap.getZoom(), 8), duration: 600 }); }, 120); return; }
+  if (act === 'placeCancel') { orderUI.placeSel = null; $('adminBanner').hidden = true; renderBranchTab(); return; }
+  if (act === 'placeOk') {
+    const cost = branchCost(PLAYER); let done = 0;
+    [...orderUI.placeSel].forEach((c) => { if ((funds[PLAYER] || 0) >= cost && eligibleBranchTowns(PLAYER).includes(c)) { funds[PLAYER] -= cost; installBranch(PLAYER, c, false); done++; } });
+    orderUI.placeSel = null; $('adminBanner').hidden = true;
+    if (!done) toast('資金不足か条件を満たさず、設置できませんでした');
+    renderGame(); return;
+  }
+  if (act === 'muster') { const br = facOfBranch(+v); if (br) { startMuster(PLAYER, br.id, orderUI.musterVal[br.id] ?? branchAvailTotal(br)); renderGame(); } return; }
+  if (act === 'musterAll') { const pct = +v; branches.filter((x) => x.fac === PLAYER).forEach((br) => { const av = branchAvailTotal(br); if (av > 0) startMuster(PLAYER, br.id, Math.floor(av * pct / 100)); }); renderGame(); return; }
+  if (act === 'mPct') { const [bid, pct] = v.split(':'); const br = facOfBranch(+bid); if (br) orderUI.musterVal[br.id] = Math.floor(branchAvailTotal(br) * (+pct) / 100); renderOrders(); return; }
+  if (act === 'move') { const a = armiesB.find((x) => x.id === +v); if (a && a.state === 'standby') { a.mergePlanId = null; a.pendingMerge = null; orderUI.mode = 'move'; orderUI.armyId = a.id; orderUI.target = null; setMapMode('military'); showOrderBar(`${a.name}の移動先を軍事マップでクリックしてください(敵軍のマーカーをクリックすると、その軍隊を目標にできます)`, '完了'); } return; }
+  if (act === 'mergeStart') { orderUI.mode = 'mergePoint'; orderUI.mergeStep = 1; orderUI.mergeSel = new Set(); setMapMode('military'); showOrderBar('合流地点を自領内からクリックしてください', '完了'); return; }
+  if (act === 'mergeCancel') { cancelOrderMode(); renderGame(); return; }
+  if (act === 'mergeExec') {
+    const ids = [...orderUI.mergeSel].map(Number);
+    const list = armiesB.filter((a) => ids.includes(a.id) && (a.state === 'standby' || a.state === 'moving'));
+    if (list.length < 2) { toast('合流する軍隊を2隊以上選んでください'); return; }
+    const mp = { id: ++mergeSeq, fac: PLAYER, code: orderUI.mergePoint, armyIds: list.map((a) => a.id) };
+    mergePlans.push(mp);
+    list.forEach((a) => { if (a.state === 'standby' && a.code === mp.code) a.mergePlanId = mp.id; else if (a.state === 'standby') moveArmyB(a, mp.code, mp.id); else { /* 移動中は到着後に合流地点へ向かわせる */ a.mergePlanId = mp.id; a.pendingMerge = mp.id; } });
+    note(`合流を開始: ${list.length}隊が${names[mp.code]}へ集結する`, 'p');
+    cancelOrderMode(); renderGame(); return;
+  }
+  if (act === 'disband') { orderUI.disbandConfirm = +v; orderUI.partConfirm = null; renderOrders(); return; }
+  if (act === 'disbandNo') { orderUI.disbandConfirm = null; orderUI.partConfirm = null; renderOrders(); return; }
+  if (act === 'disbandOk') { const a = armiesB.find((x) => x.id === +v); orderUI.disbandConfirm = null; if (a) disbandArmyB(a); renderGame(); return; }
+  if (act === 'partDisband') { orderUI.partConfirm = v; orderUI.disbandConfirm = null; renderOrders(); return; }
+  if (act === 'partOk') { const [aid2, idx] = v.split(':'); const a = armiesB.find((x) => x.id === +aid2); orderUI.partConfirm = null; if (a) disbandPartB(a, +idx); renderGame(); return; }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.classList && e.target.classList.contains('mRange')) { orderUI.musterVal[e.target.dataset.b] = +e.target.value; const d = $('mv-' + e.target.dataset.b); if (d) { const br = facOfBranch(+e.target.dataset.b); d.textContent = `${fmt(+e.target.value)}人(集結 約${br ? musterTurnsFor(br, +e.target.value) : 0}ターン)`; } const num = document.querySelector(`.mNum[data-b="${e.target.dataset.b}"]`); if (num) num.value = e.target.value; }
+  if (e.target.classList && e.target.classList.contains('mNum')) { orderUI.musterVal[e.target.dataset.b] = +e.target.value; const rg = document.querySelector(`.mRange[data-b="${e.target.dataset.b}"]`); if (rg) rg.value = e.target.value; }
+  if (e.target.classList && e.target.classList.contains('mgSel')) { const id = +e.target.value; if (e.target.checked) orderUI.mergeSel.add(id); else orderUI.mergeSel.delete(id); }
+});
 
 /* ---------- 画面の描画 ---------- */
 function renderGame() {
+  if (logDirty && !deferRender) { logDirty = false; renderLog(); }   // v24: 保留していたログ描画をここで1回だけ行う
+  if (deferRender > 0) { pendingRender = true; return; }   // v19: ターン処理中は描画しない(最後にまとめて1回)
+  updateCountryNames();
   const codes = mine();
   $('turnInfo').textContent = started ? `ターン ${turn}・勢力 ${new Set(Object.values(owner)).size}` : '';
   $('turnCtl').style.display = started ? '' : 'none';
   $('totalBody').innerHTML = started
-    ? row('領土', codes.length + '町村') + row('資金', fmtM(funds[PLAYER] || 0)) + row('1ターンの収入', fmtM(incomeOf(PLAYER))) + SUMS.map(([k, l, u]) => row(l, fmt(sum(k, codes)) + u)).join('') + (news ? `<div class="sub" style="margin:6px 0 0">${news}</div>` : '')
+    ? row('領土', codes.length + '町村') + row('資金', fmtM(funds[PLAYER] || 0)) + row('1ターンの収入', fmtM(incomeOf(PLAYER))) + SUMS.map(([k, l, u]) => row(l, fmt(sum(k, codes)) + u)).join('')
     : '<p>地図で開始する町村を選んでください。</p>' + (selected ? `<button class="sm" data-act="start">${names[selected]}から始める</button>` : '');
 
   // 戦闘
   const deployed = ops.reduce((t, o) => t + o.troops, 0);
-  const free = Math.max(0, poolOut() - deployed - unavail());
+  const retList = disbandingB.filter((d) => d.fac === PLAYER);   // v16: 帰還中/休息中の自兵
+  const retSum = (list) => list.reduce((t, d) => t + Object.values(d.alloc).reduce((s, x) => s + x, 0), 0);
+  const retGoing = retSum(retList.filter((d) => turn < (d.restAt ?? d.atTurn))), retRest = retSum(retList.filter((d) => turn >= (d.restAt ?? d.atTurn)));
+  const reservedB = armiesB.filter((a) => a.fac === PLAYER && (a.state === 'muster' || a.state === 'standby')).reduce((t, a) => t + a.troops, 0);   // v13: 集結中・待機中の支部軍隊は使用済み
+  const free = Math.max(0, poolOut() - deployed - reservedB - unavail());
   const adjacentCodes = [...new Set(codes.flatMap((c) => [...(N[c] || []), ...(hasShips() ? seaNeighbors(c) : [])]))].filter((c) => owner[c] && owner[c] !== PLAYER);
   // 宣戦布告候補は隣接する他勢力。中立・協力を問わず宣戦布告すれば必ず敵対化する。
   const declareTargets = adjacentCodes.filter((c) => rel[owner[c]] !== '敵対' && !inPact(PLAYER, owner[c]));
@@ -1970,14 +3158,14 @@ function renderGame() {
   aid = aid.filter((x) => members(x.f).length && inAid(PLAYER, x.f));
   const aidTot = aid.reduce((t, x) => t + x.n, 0), maxT = cMode ? localPool(target) : free + aidTot;
   troops = Math.min(troops, maxT);
-  const alive = Math.max(0, pool() - dead), aliveHtml = (cMode ? '<div class="sub">仮占領中の町村の兵は出兵できず、反撃にのみ使えます。</div>' : '') + (mine().length > 1 && !eff.hq ? '<div class="sub">統括本部が未設置のため、占領した町村の兵力は出兵に使えません。</div>' : '') + `<div class="sub" style="margin:8px 0 2px">生存兵 ${fmt(alive)}人(うち負傷 ${fmt(injured)}人・${alive ? Math.round(injured / alive * 100) : 0}%)</div><div class="vbar"><i style="width:${alive ? 100 - injured / alive * 100 : 100}%"></i></div><div class="sub">累計の損失:死亡 ${fmt(dead)}人・破壊された工場 ${fLost}棟</div>`;
+  const alive = Math.max(0, pool() - dead), aliveHtml = (cMode ? '<div class="sub">仮占領中の町村の兵は出兵できず、反撃にのみ使えます。</div>' : '') + (mine().length > 1 && !eff.hq ? '<div class="sub">統括本部が未設置のため、統括支部は設置できません。財政・投資で「統括本部」を解放してください。</div>' : '') + `<div class="sub" style="margin:8px 0 2px">生存兵 ${fmt(alive)}人(うち負傷 ${fmt(injured)}人・${alive ? Math.round(injured / alive * 100) : 0}%)</div><div class="vbar"><i style="width:${alive ? 100 - injured / alive * 100 : 100}%"></i></div><div class="sub">累計の損失:死亡 ${fmt(dead)}人・破壊された工場 ${fLost}棟</div>`;
   const hasAid = pacts.some((p) => p.type === 'aid' && p.m.includes(PLAYER));
   const aidHtml = hasAid ? `<button class="sm" data-act="aid">援護を要請</button> <span class="sub">対価は検討中(いまは無料)</span>` +
     (aid.length ? `<div class="bubble">援護 ${fmt(aidTot)}人(うち ${aid.map((x) => `${fname(x.f)} ${fmt(x.n)}人`).join('、')})${cMode ? '<br>仮占領中は目の前に敵軍がいるため、援護軍は合流できません(反撃は単独で行います)' : ''}</div>` : '') : '';
   const atWar = [...new Set(ops.map((o) => fname(owner[o.code])))];
   const nbF = [...new Set(adjacentCodes.map((c) => owner[c]))];
   const pactedC = adjacentCodes.filter((c) => inPact(PLAYER, owner[c]) && rel[owner[c]] !== '敵対');
-  const pactedHtml = `<details class="war-menu"><summary>協定締結中の地域（${pactedC.length}地域）</summary><div><p class="sub">協定を破棄して宣戦布告すると、各勢力の信頼度が下がります。</p><div class="chips">${pactedC.map((c) => `<button class="chip" data-act="breakdeclare" data-v="${c}">${lab(c)}</button>`).join('') || '<p>なし</p>'}</div></div></details>`;
+  const pactedHtml = `<details class="war-menu"><summary>協定締結中の地域（${pactedC.length}地域）</summary><div><p class="sub">協定を破棄して宣戦布告すると、各勢力の信頼度が下がります。</p><div class="chips scrollbox">${pactedC.map((c) => `<button class="chip" data-act="breakdeclare" data-v="${c}">${lab(c)}</button>`).join('') || '<p>なし</p>'}</div></div></details>`;
   const pactable = [...new Set(adjacentCodes.map((c) => owner[c]))].filter((f) => rel[f] !== '敵対' && !inPact(PLAYER, f) && canPact(PLAYER, f));
   const cands = encCands();
   if (!cands.some((x) => x.t === encT)) { encT = cands[0] ? cands[0].t : null; encSel = new Set(); }
@@ -1989,15 +3177,17 @@ function renderGame() {
   const occMine = Object.keys(occ).filter((c) => owner[c] === PLAYER);
   const deployedRatio = sum('combat_pool', codes) > 0 ? deployed / sum('combat_pool', codes) : 0;
   $('battle').innerHTML = !started ? '<p>開始する町村を選ぶと、ここに戦闘の情報が出ます。</p>' :
-    `<dl class="vals"><dt>投入可能兵力</dt><dd>${fmt(free)}人</dd><dt>出撃中</dt><dd>${fmt(deployed)}人</dd><dt>戦闘状態</dt><dd>${atWar.join('・') || 'なし'}</dd></dl>` +
-    `<details class="war-menu"><summary>宣戦布告（${declareTargets.length}地域）</summary><div><p class="sub">対象地域を選ぶと、その地域が属する勢力と即座に敵対します。</p><div class="chips">${declareTargets.map((c) => `<button class="chip" data-act="declare" data-v="${c}">${lab(c)}</button>`).join('') || '<p>宣戦布告できる地域はありません</p>'}</div>${pactedHtml}</div></details>` + pactMenu +
-    `<h2>攻撃可能地域</h2><div class="chips">${foes.map((c) => `<button class="chip${c === target ? ' on' : ''}" data-act="target" data-v="${c}">${lab(c)}</button>`).join('') || '<p>敵対勢力がありません。上の「宣戦布告」から対象を選んでください。</p>'}</div>` +
-    (target ? `<h2>${cMode ? names[target] + 'で反撃(占領軍 ' + fmt(occ[target].army.troops) + '人)' : rMode ? names[target] + 'へ援軍(占領軍 ' + fmt(occ[target].army.troops) + '人)' : lab(target) + 'へ出撃'}</h2><input type="range" id="troops" min="0" max="${maxT}" value="${troops}" style="width:100%"><div class="row"><span>投入兵力</span><b id="troopsV">${fmt(troops)}人</b></div>${aliveHtml}${aidHtml}<button class="sm" data-act="${cMode ? 'counter' : 'go'}">${cMode ? '反撃' : '出撃'}</button>`
-      : '<p>敵対化した地域を選ぶと、出撃兵力を設定できます。</p>') +
-    `<h2>戦闘中</h2>${ops.map((o, i) => `<div class="row"><span>${names[o.from]}→${lab(o.code)} ${fmt(o.troops)}人 ${o.arrived ? (occ[o.to] && occ[o.to].army === o ? `仮占領中(あと${OCC_TURNS - occ[o.to].age}ターンで併合)` : '到着') : `あと${Math.max(1, Math.ceil((1 - (o.progress || 0)) * o.eta))}ターン`}</span><button class="sm" data-act="back" data-v="${i}">撤退</button></div>`).join('') || '<p>なし</p>'}` +
-    `<h2>仮占領されている地域</h2><div class="chips">${occMine.map((c) => `<button class="chip${c === target ? ' on' : ''}" data-act="target" data-v="${c}">${names[c]}(${fname(occ[c].by)}・あと${OCC_TURNS - occ[c].age}ターン)</button>`).join('') || '<p>なし</p>'}</div>` +
-    `<h2>接近中の敵軍</h2>${npcOps.filter((o) => owner[o.to] === PLAYER && !o.arrived).map((o) => `<div class="row"><span>${fname(o.faction)} ${names[o.from]}→${names[o.to]} ${fmt(o.troops)}人</span><b>あと${Math.max(1, Math.ceil((1 - (o.progress || 0)) * o.eta))}ターン</b></div>`).join('') || '<p>なし</p>'}` +
-    `<h2>隣接勢力との関係</h2>${nbF.map((f) => { const st = rel[f] === '敵対' ? '敵対' : (pacts.filter((p) => p.m.includes(PLAYER) && p.m.includes(f)).map(pactName).join('・') || '中立'); const cls = st === '敵対' ? 'enemy' : st === '中立' ? 'neutral' : 'ally'; return `<div class="row relation-row ${cls}"><span style="color:#e3e6e9"><i style="color:${colorOf(f)}">■</i> ${fname(f)}</span><span>${st}</span></div>`; }).join('') || '<p>なし</p>'}`;
+    `<p class="sub">▲=軍隊(三角の向きが進行方向)。右上の丸の色: <span style="color:#3ddc84">●</span>待機中 <span style="color:#ffd94d">●</span>集結中 <span style="color:#ff9f43">●</span>移動中 <span style="color:#ff5a5a">●</span>仮占領中。本部・支部は内政マップに表示</p>` +
+    `<dl class="vals"><dt>投入可能兵力</dt><dd>${fmt(free)}人</dd><dt>出撃中</dt><dd>${fmt(deployed)}人</dd><dt>帰還・休息中</dt><dd>${fmt(retGoing + retRest)}人(帰還中 ${fmt(retGoing)}・休息中 ${fmt(retRest)})</dd><dt>戦闘状態</dt><dd>${atWar.join('・') || 'なし'}</dd></dl>` +
+    `<details class="war-menu"><summary>宣戦布告（${declareTargets.length}地域）</summary><div><p class="sub">対象地域を選ぶと、その地域が属する勢力と即座に敵対します。</p><div class="chips scrollbox">${declareTargets.map((c) => `<button class="chip" data-act="declare" data-v="${c}">${lab(c)}</button>`).join('') || '<p>宣戦布告できる地域はありません</p>'}</div>${pactedHtml}</div></details>` + pactMenu +
+    `<h2>攻撃可能地域</h2><div class="chips scrollbox">${foes.map((c) => `<button class="chip${c === target ? ' on' : ''}" data-act="target" data-v="${c}">${lab(c)}</button>`).join('') || '<p>敵対勢力がありません。上の「宣戦布告」から対象を選んでください。</p>'}</div>` +
+    (target ? (cMode || rMode ? `<h2>${cMode ? names[target] + 'で反撃(占領軍 ' + fmt(occ[target].army.troops) + '人)' : names[target] + 'へ援軍(占領軍 ' + fmt(occ[target].army.troops) + '人)'}</h2><input type="range" id="troops" min="0" max="${maxT}" value="${troops}" style="width:100%"><div class="row"><span>投入兵力</span><b id="troopsV">${fmt(troops)}人</b></div>${aliveHtml}${aidHtml}<button class="sm" data-act="${cMode ? 'counter' : 'go'}">${cMode ? '反撃' : '援軍を送る'}</button>`
+      : `<h2>${lab(target)}</h2><p class="sub">出撃は「指示命令」タブから行います。統括支部で軍隊を集結させ、待機中の軍隊に移動命令を出してください。</p>${aliveHtml}`)
+      : '<p>敵対化した地域への出撃は「指示命令」タブから、支部軍隊の移動命令で行います。</p>') +
+    `<h2>戦闘中</h2><div class="listbox">${ops.map((o, i) => `<div class="row"><span>${names[o.from]}→${lab(o.code)} ${fmt(o.troops)}人 ${o.arrived ? (occ[o.to] && occ[o.to].army === o ? `仮占領中(あと${OCC_TURNS - occ[o.to].age}ターンで併合)` : '到着') : `あと${Math.max(1, Math.ceil((1 - (o.progress || 0)) * o.eta))}ターン`}</span><button class="sm" data-act="back" data-v="${i}">撤退</button></div>`).join('') || '<p>なし</p>'}</div>` +
+    `<h2>仮占領されている地域</h2><div class="chips scrollbox">${occMine.map((c) => `<button class="chip${c === target ? ' on' : ''}" data-act="target" data-v="${c}">${names[c]}(${fname(occ[c].by)}・あと${OCC_TURNS - occ[c].age}ターン)</button>`).join('') || '<p>なし</p>'}</div>` +
+    `<h2>接近中の敵軍</h2><div class="listbox">${npcOps.filter((o) => owner[o.to] === PLAYER && !o.arrived).map((o) => `<div class="row"><span>${fname(o.faction)} ${names[o.from]}→${names[o.to]} ${fmt(o.troops)}人</span><b>あと${Math.max(1, Math.ceil((1 - (o.progress || 0)) * o.eta))}ターン</b></div>`).join('') || '<p>なし</p>'}` +
+    `</div><h2>隣接勢力との関係</h2><div class="listbox">${nbF.map((f) => { const st = rel[f] === '敵対' ? '敵対' : (pacts.filter((p) => p.m.includes(PLAYER) && p.m.includes(f)).map(pactName).join('・') || '中立'); const cls = st === '敵対' ? 'enemy' : st === '中立' ? 'neutral' : 'ally'; return `<div class="row relation-row ${cls}"><span style="color:#e3e6e9"><i style="color:${colorOf(f)}">■</i> ${fname(f)}</span><span>${st}</span></div>`; }).join('') || '<p>なし</p>'}</div>`;
 
   // 製造・建設(工場)
   const mT = sum('mfg_female_workers', codes), cT = sum('construction_female_workers', codes);
@@ -2010,7 +3200,7 @@ function renderGame() {
     `<div class="row"><span><i style="color:#3aa36b">■</i> 稼働 ${nr}</span><span><i style="color:#e3a23a">■</i> 戦争で停止 ${nh}</span><span><i style="color:#4d86c9">■</i> 建設中 ${nb}</span></div>` +
     `<div class="row"><span>戦争で破壊された工場(累計)</span><b>${fLost}棟</b></div>` +
     `<h2>製品の在庫 / 1ターンの生産(工場の能力の配分)</h2>${Object.keys(WPN).map((k) => { const on = eff[k], out = on && tw ? pts * ((alloc[k] ?? 100) / tw) / WPN[k].pt : 0; return `<div class="row"><span>${WPN[k].n}${on ? '' : '(未解放)'}</span><span>${on ? `配分 <input type="number" class="alloc" data-k="${k}" min="0" max="100" value="${alloc[k] ?? 100}" style="width:56px">` : ''}</span><b>${fmt(Math.floor(wstock[k] || 0))} / +${out.toFixed(out < 10 ? 2 : 0)}</b></div>`; }).join('')}` +
-    `<h2>工場の一覧</h2>${factories.map((f) => `<div class="row"><span>${names[f.code]}</span><b>${f.state === 'build' ? `建設中(${Math.round(f.prog)}%・${f.crew}人)` : f.state === 'halt' ? `停止中(T${f.haltUntil}まで)` : '稼働中'}</b></div>`).join('') || '<p>なし</p>'}` +
+    `<h2>工場の一覧</h2><div class="listbox">${factories.map((f) => `<div class="row"><span>${names[f.code]}</span><b>${f.state === 'build' ? `建設中(${Math.round(f.prog)}%・${f.crew}人)` : f.state === 'halt' ? `停止中(T${f.haltUntil}まで)` : '稼働中'}</b></div>`).join('') || '<p>なし</p>'}</div>` +
     `<h2>工場を建てる</h2><p class="sub">建設費 ${fmtM(factoryCost())}・製造従業者${FACTORY.staff}人。建設従業者を多く割り当てるほど早く完成します(${FACTORY.crew}人で${FACTORY.turns}ターン)。</p>` +
     (eff.factory ? `<div class="row"><select id="fCode">${codes.map((c) => `<option value="${c}">${names[c]}</option>`).join('')}</select><span><input id="fCrew" type="number" min="10" value="${FACTORY.crew}" style="width:64px">人</span><button class="sm" data-act="fbuild">建設</button></div>` : '<p class="sub">財政・投資の投資ツリー(製造)で「工場」を解放すると建てられます。</p>');
 
@@ -2023,7 +3213,8 @@ function renderGame() {
     `<dt>病床数による回復補正</dt><dd>×${bedMult.toFixed(2)}</dd>` +
     `<dt>負傷兵</dt><dd>${fmt(injured)}人</dd><dt>前線の負傷兵(臨時医療施設)</dt><dd>${fmt(aboardTotal())}人</dd><dt>回復速度(仮)</dt><dd>${fmt(speed)}人/ターン</dd><dt>全回復まで</dt><dd>${injured && speed ? Math.ceil(injured / speed) + 'ターン' : '—'}</dd></dl>` +
     '<p class="sub">医療従事者が基本回復を担い、病床数が多いほど回復速度が上がります。病床数が0でも医療従事者がいれば回復します。</p>';
-  renderInfo(); renderFin(); updateArmyMarkers(); renderDiplo(); if (xmode === 'war') renderWarMap();
+  renderInfo(); renderFin(); renderOrders(); renderBranchTab(); updateArmyMarkers(); renderDiplo(); if (xmode === 'war') renderWarMap();
+  if (window.lucide) lucide.createIcons();
 }
 function renderInfo() {
   const codes = mine();
@@ -2041,6 +3232,7 @@ function renderInfo() {
 }
 
 function dispatchTroops(destination, amount) {
+  if (!eff.hq) { toast('出兵には統括本部の解放が必要です(投資マップで「統括本部」を解放してください)'); return; }   // v21: 本部なしでは出兵できない
   const src = mine().filter((c) => !occ[c]);   // 仮占領中の町村からは出兵できない
   if (!src.length) { toast('仮占領中の町村の兵は出兵できません。反撃のみ可能です'); return; }
   const adj = src.filter((c) => canReach(c, destination));
@@ -2096,9 +3288,9 @@ document.addEventListener('input', (e) => {
 let mapMode = 'military';
 
 function setMapMode(mode) {
-  if (!['military', 'admin', 'investment'].includes(mode)) return;
+  if (!['military', 'admin', 'investment', 'agri', 'intel'].includes(mode)) return;
   mapMode = mode;
-  side.classList.remove('map-military', 'map-admin', 'map-investment');
+  side.classList.remove('map-military', 'map-admin', 'map-investment', 'map-agri', 'map-intel');
   side.classList.add('map-' + mode);
 
   $('map').classList.toggle('admin-hidden', mode === 'admin');
@@ -2123,12 +3315,22 @@ function setMapMode(mode) {
     if (mode === 'admin') {
       adminMap.resize();
       updateAdminMap();
-    } else if (mode === 'military') {
+    } else {
       map.resize();
     }
   }, 80);
 }
 
+(() => {   // v27: 右タブの幅をドラッグで調整(250〜720px)。幅に応じてボタン類は自動で折り返す
+  const h = $('sideResize'), panel = $('side'); if (!h || !panel) return;
+  h.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); h.classList.add('dragging');
+    const sx = e.clientX, sw = panel.getBoundingClientRect().width;
+    const mv = (ev) => { const w = Math.max(250, Math.min(720, sw + sx - ev.clientX)); document.documentElement.style.setProperty('--side-w', w + 'px'); };
+    const up = () => { h.classList.remove('dragging'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); try { map.resize(); if (adminMap) adminMap.resize(); } catch (e) {} };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+})();
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#mapSwitcher [data-map]');
   if (!b) return;
@@ -2169,7 +3371,7 @@ document.addEventListener('click', (e) => {
     return;
   }
     if (act === 'start') { if (!selected) return; const bl = cfg.blocs && cfg.blocs[selected] && cfg.startAsBloc !== false ? owner[selected] : null; if (bl) members(bl).forEach((c) => { owner[c] = PLAYER; }); else owner[selected] = PLAYER; started = true; home = selected; initialIncome = incomeOf(PLAYER); funds[PLAYER] = 0; refreshColors(); note(`自勢力が${names[selected]}で開始`, 'p'); }
-  else if (act === 'turn') { nextTurn(); return; }
+  else if (act === 'turn') { deferRender++; try { nextTurn(); } finally { deferRender--; if (!deferRender && pendingRender) { pendingRender = false; refreshColors(); renderGame(); } } return; }   // v19: ターン処理は描画を集約して高速化
   else if (act === 'auto') {
     if (timer) { clearInterval(timer); timer = null; } else timer = setInterval(nextTurn, 900 / +$('spd').value);
     $('autoBtn').textContent = timer ? '■ 停止' : '▶ 自動'; return;
@@ -2200,7 +3402,8 @@ document.addEventListener('click', (e) => {
    3) どちらも使えなければ、ドラッグ&ドロップで読み込む */
 (async function autoload() {
   try {
-    const g = await fetch('./test_out/municipalities_2020.geojson');
+    let g = await fetch('./municipalities_2020.geojson');
+    if (!g.ok) g = await fetch('./test_out/municipalities_2020.geojson');   // v22.1: 旧レイアウト(test_out配下)にも対応
     if (!g.ok) throw new Error('全国GeoJSONを読み込めません: ' + g.status);
     geo = await g.json();
 
@@ -2208,7 +3411,8 @@ const a = await fetch('./n10_emergency_road_adjacency_v2.json');
     if (!a.ok) throw new Error('全国隣接データを読み込めません: ' + a.status);
     adjFile = await a.json();
 
-    const s = await fetch('./test_out/sea_links_2020.json');
+    let s = await fetch('./sea_links_2020.json');
+    if (!s.ok) s = await fetch('./test_out/sea_links_2020.json');   // v22.1: 旧レイアウト(test_out配下)にも対応
     if (!s.ok) throw new Error('海上接続データを読み込めません: ' + s.status);
     seaLinks = await s.json();
 
@@ -2237,10 +3441,21 @@ const a = await fetch('./n10_emergency_road_adjacency_v2.json');
       const ar = await fetch('./army_routes.json');
       if (!ar.ok) throw new Error('HTTP ' + ar.status);
       armyRoutesStatic = await ar.json();
+      armyRouteCache.forEach((v, k) => { if (!Array.isArray(v)) armyRouteCache.delete(k); });   // v17: 読込前に失敗した経路を引き直す
+      if (started) renderGame(); else updateArmyMarkers();
       say('行軍経路(事前計算): ' + Object.keys(armyRoutesStatic).length + 'ペア', false);
     } catch (routeError) {
       armyRoutesStatic = null;
       console.warn('army_routes.json を読み込めません。localhost:8005 にフォールバックします。', routeError);
+    }
+
+    try {
+      const sr = await fetch('./army_routes_slow.json');
+      if (!sr.ok) throw new Error('HTTP ' + sr.status);
+      armySlowRoutes = await sr.json();
+      say('補完経路(低速区間あり): ' + Object.keys(armySlowRoutes).length + 'ペア', false);
+    } catch (slowError) {
+      armySlowRoutes = null;
     }
 
     cfg = {};
