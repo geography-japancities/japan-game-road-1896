@@ -227,15 +227,17 @@ body.xi.investment-layout #mapSwitcher {
 .ss-btn.main { background: linear-gradient(180deg, #f2d27a 0%, #c79a2e 46%, #8a6612 52%, #b98a22 100%); color: #1b1304; border-color: #6d4f0c; }
 .ss-btn.sub { font-size: 13px; font-weight: 400; padding: 9px 10px; }
 .ss-credit { color: #7e93a8; font-size: 11px; line-height: 1.7; margin-top: 26px; }
-/* v31: 遊び方パネル */
-#howtoPanel { position: fixed; inset: 0; z-index: 310; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto;
-  background: rgba(4, 8, 12, .82); padding: 30px 12px; }
-#howtoPanel[hidden] { display: none; }
-.ht-box { background: #10151b; border: 1px solid #3a4047; border-radius: 10px; max-width: 680px; width: 100%; padding: 20px 24px; }
-.ht-box h2 { color: #f2d27a; margin-top: 0; }
-.ht-sec { border-top: 1px solid #262b31; padding: 10px 0; }
-.ht-sec h3 { margin: 4px 0; font-size: 15px; }
-.ht-sec p { color: #b8bec5; font-size: 13px; line-height: 1.7; margin: 4px 0 8px; }
+/* v37: チュートリアル */
+.tut-hi { border-radius: 6px; animation: tutPulse 1.2s ease-in-out infinite; }
+@keyframes tutPulse { 0%,100% { box-shadow: 0 0 0 3px #f2d27a, 0 0 14px 3px rgba(242,210,122,.35); } 50% { box-shadow: 0 0 0 4px #f2d27a, 0 0 30px 10px rgba(242,210,122,.7); } }
+#tutBubble { position: fixed; z-index: 950; width: 348px; max-width: calc(100vw - 16px); background: #10151b; border: 1px solid #f2d27a; border-radius: 10px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0,0,0,.6); color: #e3e6e9; }
+#tutBubble[hidden] { display: none; }
+#tutHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+#tutTitle { color: #f2d27a; font-weight: 700; font-size: 15px; }
+#tutStep { color: #7e93a8; font-size: 11px; white-space: nowrap; margin-left: 8px; }
+#tutBody { font-size: 13px; line-height: 1.75; color: #c9d1d9; }
+#tutBody b { color: #ffffff; }
+#tutBtns { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 /* v31: シミュレーションモードではプレイヤー操作タブを隠す(観戦用) */
 body.sim-on #tab-battle, body.sim-on #tab-orders, body.sim-on #tab-armies, body.sim-on #tab-branch,
 body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none !important; }
@@ -359,33 +361,20 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
     <p class="ss-sub">全国1,896自治体の統一を目指す戦略シミュレーション</p>
     <button class="ss-btn main" id="btnPlay" type="button">プレイモード</button>
     <button class="ss-btn" id="btnSim" type="button">シミュレーションモード（観戦）</button>
-    <button class="ss-btn sub" id="btnHowto" type="button">遊び方を見る</button>
+    <button class="ss-btn sub" id="btnHowto" type="button">チュートリアル</button>
     <p class="ss-credit">道路・行政区域・土地利用データ出典：国土数値情報（国土交通省）<br>地図表示：MapLibre GL（フォント：MapLibre demo tiles）</p>
-  </div>
-</div>
-<div id="howtoPanel" hidden>
-  <div class="ht-box">
-    <h2>遊び方</h2>
-    <div class="ht-sec"><h3>目的と始め方</h3><p>プレイモードでは、地図で町村をクリックして開始する町村を決め、全国1,896自治体の統一を目指します。シミュレーションモードでは、操作せずにNPC同士の進行を観戦できます。</p><button class="sm" data-tour="close">実際の画面で見る</button></div>
-    <div class="ht-sec"><h3>ターンと結果画面</h3><p>「次のターン」で時間が進みます。ターン終わりには結果画面が出て、受けた宣戦布告（相手の総戦力と、自勢力の何倍の強さか）・交戦の結果・今までの交戦履歴・交戦方法の一括指定ができます。</p></div>
-    <div class="ht-sec"><h3>投資と統括本部</h3><p>投資マップで「統括本部」を解放すると開始自治体に本部が建ち、軍への指示（集結・移動・合流・解散）が使えるようになります。行軍速度などの投資もここで行います。</p><button class="sm" data-tour="investment">実際の画面で見る</button></div>
-    <div class="ht-sec"><h3>統括支部と内政マップ</h3><p>内政マップの「統括支部」タブから支部を設置すると、指示できる範囲が広がります。内政マップで支部（〇）や本部（◎）を選ぶと、その統括範囲が強調表示されます。用途地域や道路の表示も切り替えられます。</p><button class="sm" data-tour="branch">実際の画面で見る</button></div>
-    <div class="ht-sec"><h3>軍の指示（集結・移動・合流・解散）</h3><p>「徴兵」タブで集結（徴兵）し、「軍隊」タブで移動・合流・解散を指示します。集結は、自勢力と戦争中の敵対勢力が存在する場合に可能です。後方の支部で集結して前線で合流させることもできます。作れる部隊数は支部の規模（指示範囲の総兵力）で増えます（1万以下=3部隊、5万以下=4部隊、10万以下=5部隊、10万超は5万ごとに+1）。合流した軍隊は「複合軍」になります。軍マーカー右上の丸は状態を表します（緑=待機中・黄=集結中・橙=移動中・赤=仮占領中）。</p><button class="sm" data-tour="orders">実際の画面で見る</button></div>
-    <div class="ht-sec"><h3>戦闘と仮占領</h3><p>軍隊同士が近づくと交戦します。敵地に到着すると仮占領が始まり、2ターン守り切ると自領になります（15%の確率で守備側は一度も反撃しません）。防衛・反撃に使えるのは出兵していない残存兵力のみで、攻撃側の出兵割合は25〜75%で変動します。宣戦布告なしに他勢力の土地へは出兵できません。</p><button class="sm" data-tour="battle">実際の画面で見る</button></div>
-    <div class="ht-sec"><h3>外交</h3><p>戦闘タブから、他勢力への宣戦布告や、不戦協定・相互援護協定の提案ができます。協定中の相手とは戦争になりません。</p><button class="sm" data-tour="battle">実際の画面で見る</button></div>
-    <div class="row" style="margin-top:14px"><button class="sm" id="btnHowtoClose" type="button">閉じる</button></div>
   </div>
 </div>
 <div id="settingsPanel" hidden>
   <div class="set-box">
     <h2><i data-lucide="settings-2"></i> 設定</h2>
-    <div class="row"><button class="sm" id="btnHowto2" type="button">遊び方を見る</button></div>
+    <div class="row"><button class="sm" id="btnHowto2" type="button">チュートリアル</button></div>
     <h3>表示</h3>
     <label><input type="checkbox" id="setN10"> 緊急輸送道路を表示</label>
     <label><input type="checkbox" id="setMuni"> 市町村道（幅13m以上）を表示</label>
     <div class="set-note">市町村道は細目・目立ちにくい色で表示します（初回はデータ読込に少し時間がかかります）。道路表示は内政マップにも反映されます</div>
     <label><input type="checkbox" id="setLandUse"> 用途地域を表示（内政マップ・国土数値情報）</label>
-    <label><input type="checkbox" id="setTerrain3d" checked> 地形を表示（陰影＋3D・誇張5倍。地図を傾けると立体的に見えます）</label>
+    <label><input type="checkbox" id="setTerrain3d" checked> 地形を表示（陰影＋3D・誇張3.5倍。地図を傾けると立体的に見えます）</label>
     <div class="set-legend" id="landUseLegend" hidden><span><i style="background:#a8d08d"></i>第一種低層住居専用地域</span><span><i style="background:#c5e0a8"></i>第二種低層住居専用地域</span><span><i style="background:#7fb069"></i>第一種中高層住居専用地域</span><span><i style="background:#95c98a"></i>第二種中高層住居専用地域</span><span><i style="background:#f2e394"></i>第一種住居地域</span><span><i style="background:#eed97a"></i>第二種住居地域</span><span><i style="background:#e4c65b"></i>準住居地域</span><span><i style="background:#f2a65a"></i>近隣商業地域</span><span><i style="background:#d96c4f"></i>商業地域</span><span><i style="background:#b08968"></i>準工業地域</span><span><i style="background:#8d99ae"></i>工業地域</span><span><i style="background:#6d7f94"></i>工業専用地域</span></div>
     <h3>警告</h3>
     <label><input type="checkbox" id="setNoAlert"> 警告を表示しない</label>
@@ -398,6 +387,12 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <button class="sm" id="tilt" style="position:absolute;top:118px;left:10px;z-index:6">傾き</button>
 <div id="dlg"><div class="dlg-box"><h2 id="dlgT"></h2><p id="dlgM"></p><div id="dlgD"></div><div class="dlg-btns" id="dlgB"></div></div></div>
 <div id="toast"></div>
+<div id="tutBubble" hidden>
+  <div id="tutHead"><span id="tutTitle"></span><span id="tutStep"></span></div>
+  <div id="tutBody"></div>
+  <div id="tutBtns"><button class="sm" id="tutEnd" type="button">終了</button><span style="flex:1"></span><button class="sm" id="tutBack" type="button">戻る</button><button class="sm" id="tutNext" type="button">次へ</button></div>
+</div>
+
 <div id="alert" hidden><b id="alertText"></b><span class="alert-btns"><button class="sm" id="alertNo" data-act="hold">一時保留</button><button class="sm" id="alertYes" data-act="prepare">軍隊準備</button></span></div>
 <div id="orderBar" hidden><span id="orderBarText"></span><span class="ob-btns"><button class="sm" id="orderBarOk">完了</button><button class="sm" id="orderBarCancel">キャンセル</button></span></div>
 <div id="adminBanner" hidden></div>
@@ -507,9 +502,15 @@ const map = new maplibregl.Map({
   style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
   center: [138.0, 36.1],
   zoom: 7,
+  maxZoom: 14,
   attributionControl: false
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+// v38: 拡大率の制限(最小=日本の端から端まで見える範囲、最大=舟橋村がよく見える程度=14)と初期表示
+const JAPAN_BOUNDS = [[122.8, 23.8], [146.2, 45.8]];
+let adminFitDone = false;
+function fitJapan(mp, setMin) { try { mp.fitBounds(JAPAN_BOUNDS, { padding: 6, duration: 0 }); if (setMin) mp.setMinZoom(Math.max(2.5, mp.getZoom() - 0.15)); } catch (e) {} }
+fitJapan(map, true);
 
 // 内政マップ（軍事マップとは独立）
 const adminMap = new maplibregl.Map({
@@ -517,6 +518,7 @@ const adminMap = new maplibregl.Map({
   style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'admin-bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
   center: [138.0, 36.1],
   zoom: 7,
+  maxZoom: 14,
   pitch: 45,
   minPitch: 20,
   maxPitch: 70,
@@ -572,13 +574,16 @@ function updateAdminStates() {
     adminMap.addLayer({ id: 'admin-ranges-line', type: 'line', source: 'admin-ranges', paint: { 'line-color': ['get', 'col'], 'line-width': 2.8, 'line-opacity': 1 } });
   } else adminMap.getSource('admin-ranges').setData({ type: 'FeatureCollection', features: feats });
   ensureBranchLayer(adminMap, 'abranches');
-  try {   // v35: 工場のマーク(オレンジの円に「工」)
+  try {   // v36: 工場のマーク(「工」入りアイコン。衝突判定で重ならないようにし、役場が同座標の町村は少しずらす)
     const fc = {}; factories.forEach((f) => { (fc[f.code] = fc[f.code] || []).push(f); });
-    const ffeats = Object.entries(fc).map(([c, fs]) => ({ type: 'Feature', properties: { n: fs.length, label: '工' }, geometry: { type: 'Point', coordinates: (typeof officeCoords !== 'undefined' && officeCoords[c]) || cen(c) } }));
+    const raw = Object.entries(fc).map(([c, fs]) => ({ c, n: fs.length, xy: ((typeof officeCoords !== 'undefined' && officeCoords[c]) || cen(c)) }));
+    const groups = {}; raw.forEach((r) => { const k = r.xy[0].toFixed(4) + ',' + r.xy[1].toFixed(4); (groups[k] = groups[k] || []).push(r); });
+    const ffeats = [];
+    Object.values(groups).forEach((g) => { g.forEach((r, i) => { let xy = r.xy; if (g.length > 1) { const a = (Math.PI * 2 * i) / g.length; xy = [r.xy[0] + Math.cos(a) * 0.006, r.xy[1] + Math.sin(a) * 0.006]; } ffeats.push({ type: 'Feature', properties: { n: r.n }, geometry: { type: 'Point', coordinates: xy } }); }); });
     if (!adminMap.getSource('admin-factories')) {
+      if (!adminMap.hasImage('factory-mark')) { const cv = document.createElement('canvas'); cv.width = cv.height = 48; const x = cv.getContext('2d'); x.beginPath(); x.arc(24, 24, 20, 0, Math.PI * 2); x.fillStyle = '#e07b39'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#fff2df'; x.stroke(); x.fillStyle = '#ffffff'; x.font = 'bold 23px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('工', 24, 25); adminMap.addImage('factory-mark', x.getImageData(0, 0, 48, 48), { pixelRatio: 2 }); }
       adminMap.addSource('admin-factories', { type: 'geojson', data: { type: 'FeatureCollection', features: ffeats } });
-      adminMap.addLayer({ id: 'admin-factories-pt', type: 'circle', source: 'admin-factories', paint: { 'circle-radius': 7.5, 'circle-color': '#e07b39', 'circle-stroke-color': '#fff2df', 'circle-stroke-width': 1.4, 'circle-opacity': 0.95 } });
-      adminMap.addLayer({ id: 'admin-factories-tx', type: 'symbol', source: 'admin-factories', layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 9, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#ffffff' } });
+      adminMap.addLayer({ id: 'admin-factories-pt', type: 'symbol', source: 'admin-factories', layout: { 'icon-image': 'factory-mark', 'icon-size': 0.8, 'icon-allow-overlap': false, 'icon-ignore-placement': false, 'icon-padding': 2 } });
     } else adminMap.getSource('admin-factories').setData({ type: 'FeatureCollection', features: ffeats });
   } catch (e) {}
 }
@@ -720,7 +725,7 @@ function ensureTerrain(mp) { try {
     const before = ['line', 'admin-line', 'admin-ranges-line'].find((id) => mp.getLayer(id));
     mp.addLayer({ id: 'terrain-hillshade', type: 'hillshade', source: 'terrain-dem', layout: { visibility: terrain3dOn ? 'visible' : 'none' }, paint: { 'hillshade-exaggeration': 0.85, 'hillshade-shadow-color': 'rgba(8,18,30,0.62)', 'hillshade-highlight-color': 'rgba(255,255,255,0.38)', 'hillshade-accent-color': 'rgba(8,18,30,0.25)' } }, before);
   }
-  if (terrain3dOn && !mp.getTerrain()) mp.setTerrain({ source: 'terrain-dem', exaggeration: 5 });   // v35: 誇張5倍
+  if (terrain3dOn && !mp.getTerrain()) mp.setTerrain({ source: 'terrain-dem', exaggeration: 3.5 });   // v36: 誇張3.5倍
 } catch (e) { /* DEMタイルが無い環境では無効 */ } }
 function applyTerrain() { [map, adminMap].forEach((mp) => { try { if (!mp) return; if (terrain3dOn) ensureTerrain(mp); else if (mp.getTerrain()) mp.setTerrain(null); if (mp.getLayer('terrain-hillshade')) mp.setLayoutProperty('terrain-hillshade', 'visibility', terrain3dOn ? 'visible' : 'none'); } catch (e) {} }); }
 $('setTerrain3d').addEventListener('change', (e) => { terrain3dOn = e.target.checked; applyTerrain(); });
@@ -3286,7 +3291,7 @@ document.addEventListener('click', (e) => {
   if (act === 'muster') { const br = facOfBranch(+v); if (br) { startMuster(PLAYER, br.id, orderUI.musterVal[br.id] ?? branchAvailTotal(br)); renderGame(); } return; }
   if (act === 'musterAll') { const pct = +v; branches.filter((x) => x.fac === PLAYER).forEach((br) => { const av = branchAvailTotal(br); if (av > 0) startMuster(PLAYER, br.id, Math.floor(av * pct / 100)); }); renderGame(); return; }
   if (act === 'mPct') { const [bid, pct] = v.split(':'); const br = facOfBranch(+bid); if (br) orderUI.musterVal[br.id] = Math.floor(branchAvailTotal(br) * (+pct) / 100); renderOrders(); return; }
-  if (act === 'move') { const a = armiesB.find((x) => x.id === +v); if (a && a.state === 'standby') { a.mergePlanId = null; a.pendingMerge = null; orderUI.mode = 'move'; orderUI.armyId = a.id; orderUI.target = null; setMapMode('military'); showOrderBar(`${a.name}の移動先を軍事マップでクリックしてください(敵軍のマーカーをクリックすると、その軍隊を目標にできます)`, '完了'); } return; }
+  if (act === 'move') { const a = armiesB.find((x) => x.id === +v); if (a && a.state === 'standby') { a.mergePlanId = null; a.pendingMerge = null; orderUI.mode = 'move'; orderUI.armyId = a.id; orderUI.target = null; setMapMode('military'); try { const pt = armyPoint(a.code); if (pt) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 9.5), duration: 800 }); } catch (e) {} showOrderBar(`${a.name}の移動先を軍事マップでクリックしてください(敵軍のマーカーをクリックすると、その軍隊を目標にできます)`, '完了'); } return; }
   if (act === 'mergeStart') { orderUI.mode = 'mergePoint'; orderUI.mergeStep = 1; orderUI.mergeSel = new Set(); setMapMode('military'); showOrderBar('合流地点を自領内からクリックしてください', '完了'); return; }
   if (act === 'mergeCancel') { cancelOrderMode(); renderGame(); return; }
   if (act === 'mergeExec') {
@@ -3505,6 +3510,7 @@ function setMapMode(mode) {
   setTimeout(() => {
     if (mode === 'admin') {
       adminMap.resize();
+      if (!adminFitDone) { adminFitDone = true; fitJapan(adminMap, true); }
       updateAdminMap();
     } else {
       map.resize();
@@ -3675,24 +3681,141 @@ function startSimMode() {
   if (!timer) { timer = setInterval(nextTurn, 900 / 5); $('autoBtn').textContent = '■ 停止'; }
   toast('シミュレーションモード: NPC同士の進行を観戦します(止める時は「■ 停止」)');
 }
-function openHowto() { $('howtoPanel').hidden = false; }
-function closeHowto() { $('howtoPanel').hidden = true; }
-function tourGo(t) {
-  closeHowto(); hideStart();
-  if (t === 'branch' || t === 'admin') setMapMode('admin');
-  else if (t === 'investment') setMapMode('investment');
-  else if (t && t !== 'close') setMapMode('military');
-  const open = (id) => { const d = document.getElementById(id); if (d) d.open = true; };
-  if (t === 'branch') open('tab-branch');
-  if (t === 'orders') open('tab-orders');
-  if (t === 'battle') open('tab-battle');
+/* ---------- v37: チュートリアル(旧「遊び方」を廃止し、実画面ガイドに置き換え) ---------- */
+let tutIdx = -1, tutTimer = null, tutHiEl = null, tutRestoreStart = false, tutToken = 0;
+function tutCleanup() {
+  if (tutTimer) { clearInterval(tutTimer); tutTimer = null; }
+  if (tutHiEl) { tutHiEl.classList.remove('tut-hi'); tutHiEl = null; }
+  [typeof map !== 'undefined' ? map : null, typeof adminMap !== 'undefined' ? adminMap : null].forEach((mp) => { if (!mp) return; try {
+    ['tut-route-line', 'tut-route-dot', 'tut-pulse'].forEach((id) => { if (mp.getLayer(id)) mp.removeLayer(id); });
+    ['tut-route', 'tut-pulse', 'tut-route-dot'].forEach((id) => { if (mp.getSource(id)) mp.removeSource(id); });
+  } catch (e) {} });
 }
-$('btnPlay').addEventListener('click', startPlayMode);
+function tutOpenTab(id) { const d = document.getElementById(id); if (d) d.open = true; }
+function tutFlyAdmin() { const tok = tutToken; setTimeout(() => { if (tok !== tutToken || typeof adminMap === 'undefined' || !adminMap) return; try { adminMap.flyTo({ center: [139.75, 35.68], zoom: 9.5, duration: 800 }); } catch (e) {} }, 420); }
+function tutHi(sel) { const el = document.querySelector(sel); if (el) { el.classList.add('tut-hi'); tutHiEl = el; try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {} } return el; }
+function tutPlace(el) {
+  const b = $('tutBubble'); if (!b) return;
+  b.style.left = ''; b.style.top = ''; b.style.bottom = ''; b.style.transform = '';
+  const vw = innerWidth, vh = innerHeight, bw = Math.min(348, vw - 16);
+  if (!el) { b.style.left = '50%'; b.style.transform = 'translateX(-50%)'; b.style.bottom = '96px'; return; }
+  const r = el.getBoundingClientRect();
+  const x = Math.max(8, Math.min(vw - bw - 8, r.left + r.width / 2 - bw / 2));
+  let y = r.bottom + 14;
+  if (y + 250 > vh) y = Math.max(8, r.top - 264);
+  b.style.left = x + 'px'; b.style.top = y + 'px';
+}
+function tutDemoRoute() {
+  if (!armyRoutesStatic) return;
+  const tok = tutToken;
+  let best = null, bestScore = 1e9, bestKey = null;
+  Object.keys(armyRoutesStatic).forEach((k) => {
+    const rt = armyRoutesStatic[k]; if (!rt || rt.length < 8) return;
+    let len = 0; for (let i = 1; i < rt.length; i++) { const dx = rt[i][0] - rt[i - 1][0], dy = rt[i][1] - rt[i - 1][1]; len += Math.sqrt(dx * dx + dy * dy); }
+    const mid = rt[Math.floor(rt.length / 2)];
+    if (mid[0] < 129 || mid[0] > 142 || mid[1] < 31 || mid[1] > 45) return;
+    const score = Math.abs(len - 0.55);
+    if (score < bestScore) { bestScore = score; best = rt; bestKey = k; }
+  });
+  if (!best) return;
+  const parts = (bestKey || '').split('|');
+  if (parts.length === 2 && typeof names !== 'undefined' && names[parts[0]] && names[parts[1]]) {
+    $('tutBody').innerHTML = 'いま地図の上を、<b>' + names[parts[0]] + '</b>から<b>' + names[parts[1]] + '</b>へ軍が実際に進んでいます。軍は<b>道路に沿って</b>行軍し、経路は<b>出発と到着の2つの自治体の中だけ</b>を通ります（他の自治体には入りません）。細い市町村道は<b>半分の速度</b>です。海上では、役場から海岸まで陸路→海岸から海岸へ直線→相手の海岸から役場まで陸路、と進みます。距離と道の状態で所要ターンが決まります。';
+  }
+  const route = best;
+  const mid = route[Math.floor(route.length / 2)];
+  try { map.flyTo({ center: mid, zoom: 9.5, duration: 900 }); } catch (e) {}
+  setTimeout(() => {
+    if (tok !== tutToken || tutIdx !== 4) return;
+    try {
+      map.addSource('tut-route', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: route } } });
+      map.addLayer({ id: 'tut-route-line', type: 'line', source: 'tut-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f2d27a', 'line-width': 3.5, 'line-dasharray': [2, 1.6], 'line-opacity': 0.95 } });
+      map.addSource('tut-pulse', { type: 'geojson', data: { type: 'FeatureCollection', features: [route[0], route[route.length - 1]].map((xy) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: xy } })) } });
+      map.addLayer({ id: 'tut-pulse', type: 'circle', source: 'tut-pulse', paint: { 'circle-radius': 8, 'circle-color': '#f2d27a', 'circle-opacity': 0.55, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } });
+      const cum = [0]; for (let i = 1; i < route.length; i++) { const dx = route[i][0] - route[i - 1][0], dy = route[i][1] - route[i - 1][1]; cum.push(cum[i - 1] + Math.sqrt(dx * dx + dy * dy)); }
+      const total = cum[cum.length - 1] || 1;
+      map.addSource('tut-route-dot', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: route[0] } } });
+      map.addLayer({ id: 'tut-route-dot', type: 'circle', source: 'tut-route-dot', paint: { 'circle-radius': 7, 'circle-color': '#ffd94d', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+      const t0 = Date.now();
+      tutTimer = setInterval(() => {
+        if (tok !== tutToken) { clearInterval(tutTimer); return; }
+        const el = (Date.now() - t0) % 4600;
+        const ph = el < 3600 ? el / 3600 : 1;
+        const d = ph * total;
+        let j = 1; while (j < cum.length - 1 && cum[j] < d) j++;
+        const seg = (cum[j] - cum[j - 1]) || 1, fr = Math.max(0, Math.min(1, (d - cum[j - 1]) / seg));
+        const xy = [route[j - 1][0] + (route[j][0] - route[j - 1][0]) * fr, route[j - 1][1] + (route[j][1] - route[j - 1][1]) * fr];
+        const ds = map.getSource('tut-route-dot'); if (ds) ds.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: xy } });
+        if (map.getLayer('tut-pulse')) { map.setPaintProperty('tut-pulse', 'circle-radius', 8 + 4 * Math.sin(el / 280)); map.setPaintProperty('tut-pulse', 'circle-opacity', 0.4 + 0.25 * Math.sin(el / 280)); }
+      }, 50);
+    } catch (e) {}
+  }, 1000);
+}
+const TUT_STEPS = [
+  { t: 'ステータスの見方', sel: '#total', go: () => setMapMode('military'),
+    b: '左下の<b>総ステータス</b>が勢力の状態です。<b>資金</b>は投資や建設に使い、<b>歳入</b>は領土の税収で毎年入ります（96ターン＝1年、右パネル上のバーに年と季節が出ます）。<b>総兵力</b>は全領土の兵の合計、<b>工業用地</b>は工場を建てられる土地の空きです。まずは「資金」と「総兵力」を意識すればOKです。' },
+  { t: '宣戦布告', sel: '#tab-battle', go: () => { setMapMode('military'); tutOpenTab('tab-battle'); },
+    b: '他勢力の町村へ軍を進めると、<b>その時点で自動的に宣戦布告</b>になります（知らないうちに戦争が始まることはありません）。<b>戦闘タブ</b>からは手動の宣戦布告や、不戦協定・相互援護協定の提案もできます。協定中の相手とは戦争になりません。ターン終わりの結果画面では、誰に宣戦されたかと、相手の総戦力（自勢力の何倍か）が分かります。' },
+  { t: '徴兵の方法', sel: '#tab-orders', go: () => { setMapMode('military'); tutOpenTab('tab-orders'); },
+    b: '<b>徴兵タブ</b>で軍を作ります。流れは ①投資で「統括本部」を解放する ②支部（本部）を選ぶ ③兵数を決めて「集結」ボタンを押す、の3つです。集結できるのは<b>自勢力と戦争中の敵がいる場合だけ</b>です。集められる兵は、その支部の指示範囲にいる兵力まで。作れる部隊数は支部の規模で増えます。たとえば千代田区の本部で集結した軍は、隣の中央区や港区へそのまま進めます。' },
+  { t: '軍への指示', sel: '#tab-armies', go: () => { setMapMode('military'); tutOpenTab('tab-armies'); },
+    b: '作った軍は<b>軍隊タブ</b>で指示します。<b>移動</b>は行き先を軍事マップでクリック、<b>合流</b>は複数の軍を1つにまとめて「複合軍」に、<b>解散</b>は兵を地元へ帰します（帰還にも時間がかかります）。地図の軍マーカー右上にある色丸は状態です。<span style="color:#57d977">●</span>待機中 <span style="color:#f2d27a">●</span>集結中 <span style="color:#f08c3a">●</span>移動中 <span style="color:#e5534b">●</span>仮占領中。' },
+  { t: '軍の行軍経路', sel: null, go: () => { setMapMode('military'); tutDemoRoute(); },
+    b: 'いま地図の上を軍が実際に進んでいます。軍は<b>道路に沿って</b>行軍し、経路は<b>出発と到着の2つの自治体の中だけ</b>を通ります（他の自治体には入りません）。細い市町村道は<b>半分の速度</b>です。海上では、役場から海岸まで陸路→海岸から海岸へ直線→相手の海岸から役場まで陸路、と進みます。距離と道の状態で所要ターンが決まります。' },
+  { t: '兵士のクールタイムと回復', sel: '#tab-battle', go: () => { setMapMode('military'); tutOpenTab('tab-battle'); },
+    b: '解散や帰還で戻った兵士は、帰ってから<b>最低1ターンの休息</b>が必要です（すぐには再徴兵できません）。戦闘で出た負傷兵も、回復するまで戦力になりません（医療系の投資で回復が速くなります）。<b>戦闘タブ</b>に「帰還・休息中」の兵力が表示されるので、兵が戻っていないのに次の出兵を重ねないよう注意しましょう。' },
+  { t: '統括本部と支部', sel: '#tab-branch', go: () => { setMapMode('admin'); tutOpenTab('tab-branch'); tutFlyAdmin(); },
+    b: '投資の<b>「統括本部」</b>を解放すると開始した町に本部が建ち、軍へのすべての指示が使えるようになります。<b>支部</b>を他の町に置くと、そこを拠点に徴兵や指示ができる範囲が広がります。内政マップで ◎（本部）や 〇（支部）をクリックすると、統括範囲と総兵力が吹き出しで表示されます。支部の指示範囲の総兵力が大きいほど、作れる部隊数が増えます。' },
+  { t: '工場の建設', sel: '#tab-mfg', go: () => { setMapMode('military'); tutOpenTab('tab-mfg'); },
+    b: '<b>製造・建設タブ</b>で工場を建てます。前提は投資の「製造本部」と「工場」の解放です。工場は種類ごとに作る物が決まっていて、敷地が 武器工場10ha・船舶工場30ha・戦車/航空機工場80ha 必要です。敷地は<b>工業用地</b>（工業地域・工業専用地域）から優先して使われ、その敷地だけで建てると<b>生産効率+15%</b>。船舶工場は海沿いの町にだけ建てられます。内政マップでは工場のある町に「工」マークが出ます。' },
+  { t: '内政マップの表示', sel: '#mapSwitcher', go: () => { setMapMode('admin'); tutFlyAdmin(); },
+    b: '上のタブで切り替える<b>内政マップ</b>です。色は各勢力の領土、◎が本部、〇が支部、オレンジの「工」は工場です。町村をクリックすると情報が、支部や本部をクリックすると統括範囲が表示されます。用途地域・道路・地形の表示は、設定（歯車アイコン）から切り替えられます。内政の確認はこのマップ、戦闘の指揮は軍事マップ、と使い分けます。' },
+  { t: '投資マップの使い方', sel: '#invView', go: () => setMapMode('investment'),
+    b: '上のタブ<b>「投資マップ」</b>から開きます。資金を払って項目を買うと、勢力全体が強化されます。価格は<b>ゲーム開始時の歳入をもとに決まっていて、領土が広がっても値上がりしません</b>（レベル制の項目だけ、レベルごとに上がります）。前提条件のある項目は、必要な投資を先に買うと解放されます。' },
+  { t: '投資の効果内容', sel: '#invView', go: () => setMapMode('investment'),
+    b: '主な投資の効果です。<b>統括本部</b>＝支部の設置と軍の全指示を解放／<b>軍事教育</b>＝勝率アップ・死傷率ダウン／<b>行軍速度（陸・海）</b>＝移動の所要ターン短縮／<b>工場系</b>＝武器・船舶・戦車・航空機の生産を解放／<b>武器生産速度</b>＝工場の製造速度アップ／<b>医療系</b>＝負傷兵の回復速度アップ。各項目の説明文に詳しい数値が出ています。迷ったら、まず統括本部→工場→軍事教育の順がおすすめです。' },
+  { t: '情報タブの活用', sel: '#tab-info', go: () => { setMapMode('military'); tutOpenTab('tab-info'); },
+    b: '<b>情報タブ</b>では、各勢力との関係（敵対・中立・協力）、信頼度、総戦力が確認できます。過去の<b>交戦履歴</b>もここで見返せます。出兵先を決める前に、相手の強さと関係をここでチェックするのが勝つコツです。これでチュートリアルは終わりです。あとは実際に町村を選んでゲームを始めてみましょう。' }
+];
+function startTutorial() {
+  const ss = $('startScreen');
+  tutRestoreStart = !started && ss && ss.style.display !== 'none';
+  hideStart();
+  const sp = $('settingsPanel'); if (sp) sp.hidden = true;
+  const b = $('tutBubble'); if (!b) return;
+  b.hidden = false;
+  tutShow(0);
+}
+function tutShow(i) {
+  tutCleanup(); tutToken++;
+  if (i < 0) i = 0;
+  if (i >= TUT_STEPS.length) { endTutorial(); return; }
+  tutIdx = i;
+  const s = TUT_STEPS[i];
+  $('tutTitle').textContent = s.t;
+  $('tutBody').innerHTML = s.b;
+  $('tutStep').textContent = (i + 1) + ' / ' + TUT_STEPS.length;
+  $('tutBack').style.visibility = i === 0 ? 'hidden' : 'visible';
+  $('tutNext').textContent = i === TUT_STEPS.length - 1 ? '完了' : '次へ';
+  if (s.go) s.go();
+  const el0 = s.sel ? tutHi(s.sel) : null;
+  tutPlace(el0);
+  const tok = tutToken;
+  setTimeout(() => { if (tok !== tutToken) return; const el = s.sel ? tutHi(s.sel) : null; tutPlace(el); }, 500);
+}
+function endTutorial() {
+  tutCleanup(); tutToken++; tutIdx = -1;
+  const b = $('tutBubble'); if (b) b.hidden = true;
+  if (tutRestoreStart && !started) { const ss = $('startScreen'); if (ss) ss.style.display = ''; }
+  tutRestoreStart = false;
+}
+$('tutNext').addEventListener('click', () => tutShow(tutIdx + 1));
+$('tutBack').addEventListener('click', () => tutShow(tutIdx - 1));
+$('tutEnd').addEventListener('click', endTutorial);
+$('btnPlay').addEventListener('click', () => { startPlayMode(); try { if (!localStorage.getItem('tutSeenV37')) { localStorage.setItem('tutSeenV37', '1'); setTimeout(startTutorial, 400); } } catch (e) {} });
 $('btnSim').addEventListener('click', startSimMode);
-$('btnHowto').addEventListener('click', openHowto);
-{ const b2 = $('btnHowto2'); if (b2) b2.addEventListener('click', openHowto); }
-$('btnHowtoClose').addEventListener('click', closeHowto);
-document.querySelectorAll('[data-tour]').forEach((b) => b.addEventListener('click', () => tourGo(b.dataset.tour)));
+$('btnHowto').addEventListener('click', startTutorial);
+{ const b2 = $('btnHowto2'); if (b2) b2.addEventListener('click', startTutorial); }
 </script>
 </body>
 </html>
