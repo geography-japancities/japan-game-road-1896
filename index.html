@@ -436,7 +436,6 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
     <p class="ss-sub">全国1,896自治体の統一を目指す戦略シミュレーション</p>
     <button class="ss-btn main" id="btnPlay" type="button">プレイモード</button>
     <button class="ss-btn" id="btnSim" type="button">シミュレーションモード（観戦）</button>
-    <a class="ss-btn" href="japan_game_multiplayer_v2.html" style="text-decoration:none;box-sizing:border-box;">ネット対戦モード（最大8人）</a>
     <button class="ss-btn sub" id="btnHowto" type="button">チュートリアル</button>
     <p class="ss-credit">道路・行政区域・土地利用データ出典：国土数値情報（国土交通省）<br>地図表示：MapLibre GL（フォント：MapLibre demo tiles）</p>
   </div>
@@ -5687,41 +5686,185 @@ setTimeout(() => { try { if (typeof map !== 'undefined' && map) map.resize(); } 
 }
 { const st = document.createElement('style');
 st.textContent = `
-body.ui-mobile { --uipanel: 46dvh; }
-body.ui-mobile #map, body.ui-mobile #adminMap { inset: 0 0 var(--uipanel) 0; }
-body.ui-mobile #side { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--uipanel); padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-left: 0; border-top: 2px solid rgba(199,154,46,.45); font-size: 14px; }
-body.ui-mobile #side > h1 { font-size: 19px; margin: 2px 0 4px; }
-body.ui-mobile #sideResize { display: none; }
-body.ui-mobile #mapSwitcher { left: 0; right: 0; flex-wrap: wrap; }
-body.ui-mobile #mapSwitcher button { flex: 1 1 30%; height: 44px; font-size: 13px; }
-body.ui-mobile #total { left: 8px; right: 8px; width: auto; bottom: calc(var(--uipanel) + 8px); font-size: 13px; padding: 8px 10px; }
-body.ui-mobile #totalBody { max-height: 48px; overflow-y: auto; }
-body.ui-mobile #log { display: none; }
-body.ui-mobile #alert { top: 96px; left: 8px; right: 8px; transform: none; max-width: none; flex-wrap: wrap; font-size: 13px; }
-body.ui-mobile #toast { bottom: calc(var(--uipanel) + 148px); max-width: calc(100vw - 24px); }
-body.ui-mobile #startBar { top: 96px; width: calc(100vw - 16px); min-width: 0; }
-body.ui-mobile #settingsPanel { position: fixed; top: 92px; left: 8px; right: 8px; max-height: calc(100dvh - 100px); overflow-y: auto; z-index: 90; }
-body.ui-mobile.xi #extra, body.ui-mobile.xw #extra { top: 88px; left: 0; right: 0; width: auto; z-index: 70; padding: 10px; }
-body.ui-mobile #agriPage { top: 88px; right: 0; flex-direction: column; }
-body.ui-mobile #agriPage .agri-panel { padding: 14px; }
-body.ui-mobile #agriPage .agri-panel + .agri-panel { border-left: 0; border-top: 1px solid #2a3138; }
-body.ui-mobile #dlg { padding: 10px; }
-body.ui-mobile .dlg-box { max-height: 88dvh; overflow-y: auto; padding: 16px; }
-body.ui-mobile #side details > summary { padding: 11px 4px; font-size: 15px; }
-body.ui-mobile button { touch-action: manipulation; }
-body.ui-mobile button.sm { min-height: 40px; padding: 8px 12px; font-size: 14px; }
-body.ui-mobile #side button, body.ui-mobile #extra button { min-height: 38px; }
-body.ui-mobile select { min-height: 40px; font-size: 16px; }
-body.ui-mobile input[type="number"], body.ui-mobile input[type="text"] { min-height: 40px; font-size: 16px; }
-body.ui-mobile input[type="range"] { height: 34px; }
-body.ui-mobile .maplibregl-ctrl-bottom-right { bottom: calc(var(--uipanel) + 6px); }
-body.ui-mobile .maplibregl-ctrl-bottom-left { bottom: calc(var(--uipanel) + 6px); }
+#mpSheetHandle{display:none}
+/* ============================================================
+   スマホUI (対戦版での上書き)
+   方針: 文字は本文13px前後まで落とし、タップ領域は40px以上を確保。
+   警告/ダイアログ/バナーは画面内に必ず収める (はみ出し禁止)。
+   入力欄だけはiOS Safariの自動ズーム回避のため16pxを維持し、
+   余白を詰めて見た目の大きさを抑える。
+   ============================================================ */
+@media (max-width:720px){
+  :root{--uipanel:44dvh;--mp-sheet:94px}
+  body.mp-sheet-open{--mp-sheet:44dvh}
+  html,body{height:100dvh}
+  body{font-size:13px;-webkit-text-size-adjust:100%}
+  button{touch-action:manipulation}
+  img,svg{max-width:100%}
+  /* --- タイトル/ロード画面 --- */
+  #startScreen{padding:12px;box-sizing:border-box}
+  .ss-box{width:100%;max-width:420px;max-height:calc(100dvh - 24px);overflow-y:auto;padding:16px 14px;box-sizing:border-box}
+  .ss-title{font-size:clamp(23px,7vw,30px);line-height:1.3}
+  .ss-sub{font-size:12.5px;line-height:1.6;margin-bottom:14px}
+  .ss-btn{width:100%;max-width:none;min-height:48px;padding:10px;font-size:15px;margin:8px auto}
+  .ss-btn.sub{font-size:13px;min-height:44px}
+  .ss-credit{font-size:10.5px;margin-top:14px}
+  .ss-uimode{font-size:13px;margin-top:10px}
+  .ss-uimode select{font-size:16px;min-height:42px;max-width:64vw}
+  .ss-uinote{font-size:10.5px}
+  .ld-title{font-size:19px}
+  .ld-town-name{font-size:18px}
+  .ld-stage,.ld-tip{font-size:12px}
+  /* --- 地図と下部パネル --- */
+  #map,#adminMap{inset:0 0 var(--mp-sheet) 0}
+  body.xi #map,body.xw #map,body.xi #adminMap,body.xw #adminMap{inset:0 0 var(--mp-sheet) 0}
+  #side,body.xi #side,body.xi.investment-layout #side{top:auto;bottom:0;left:0;right:0;width:auto;height:var(--mp-sheet);padding:0 12px calc(10px + env(safe-area-inset-bottom));transition:height .25s ease;overflow-y:auto;border-left:0;border-top:2px solid rgba(199,154,46,.45);font-size:13px;box-sizing:border-box}
+  #sideResize{display:none}
+  #extra,body.xi #extra,body.xw #extra,body.xi.investment-layout #extra{top:40px;bottom:var(--mp-sheet);left:0;right:0;width:auto;z-index:70;padding:10px 12px;font-size:13px;box-sizing:border-box}
+  #agriPage{top:40px;left:0;right:0;bottom:var(--mp-sheet);flex-direction:column;z-index:60}
+  #agriPage .agri-panel{padding:12px}
+  #agriPage .agri-panel h2{font-size:17px}
+  #agriPage .agri-panel+.agri-panel{border-left:0;border-top:1px solid #2a3138}
+  #mpSheetHandle{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:8px;min-height:34px;margin:0 -12px 6px;padding:4px 12px;background:linear-gradient(180deg,#232a33,#141a21);border-bottom:1px solid rgba(199,154,46,.5);color:#f2d27a;font-size:12.5px;font-weight:700;cursor:pointer;touch-action:manipulation}
+  /* --- 上部タブ (1行・横スクロール) --- */
+  #mapSwitcher,body.xi.investment-layout #mapSwitcher{left:0;right:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #mapSwitcher button{flex:0 0 auto;height:40px;min-height:40px;font-size:12.5px;padding:0 12px;white-space:nowrap}
+  #mapSwitcher #settingsBtn,#mapSwitcher #savePanelBtn69{flex:0 0 44px}
+  .maplibregl-ctrl-top-left{top:48px}
+  .maplibregl-ctrl-group button{width:38px;height:38px}
+  .maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(var(--mp-sheet) + 6px)}
+  #orderBar,#adminBanner{top:40px;left:0;right:0;transform:none;max-width:none;font-size:12.5px;padding:7px 10px;flex-wrap:wrap;box-sizing:border-box}
+  #orderBar button{min-height:40px;padding:6px 12px;font-size:13px}
+  /* --- パネル内文字 --- */
+  #side>h1{font-size:15px;margin:2px 0 4px}
+  h1{font-size:15px}
+  h2{font-size:12.5px;margin:14px 0 5px}
+  p{font-size:12.5px;line-height:1.65}
+  .name{font-size:18px}
+  .code{font-size:11px;margin-bottom:6px}
+  summary{font-size:13.5px;padding:10px;min-height:42px;box-sizing:border-box}
+  details{margin:8px 0;scroll-margin-top:46px}
+  details>div{padding:0 10px 10px}
+  .row{font-size:12.5px;line-height:1.65}
+  dl.vals{font-size:12.5px;gap:3px 10px}
+  .sub{font-size:11.5px;line-height:1.6}
+  .report{font-size:11.5px}
+  .legend{font-size:11.5px;flex-wrap:wrap;gap:8px}
+  #seasonBar{font-size:13px;padding:6px 10px}
+  #weatherBar{font-size:12px;padding:5px 10px}
+  button.sm{min-height:40px;padding:7px 11px;font-size:13px}
+  .chip{min-height:38px;padding:7px 11px;font-size:12.5px;display:inline-flex;align-items:center}
+  select,input[type=number],input[type=text]{min-height:40px;font-size:16px;max-width:100%}
+  input[type=range]{height:36px;max-width:100%}
+  label.opt{font-size:12.5px;min-height:40px;margin-top:8px}
+  table.cmp{font-size:11.5px}
+  .cmp td,.cmp th{padding:3px 4px}
+  .tree{grid-template-columns:1fr 1fr;gap:8px}
+  .nodes-h .node{min-width:176px;max-width:176px}
+  .node{font-size:11.5px;padding:7px}
+  .branch-card h3{font-size:12.5px}
+  .listbox.tall{max-height:300px}
+  /* --- 合計/ログ/トースト --- */
+  #total{top:48px;left:8px;right:auto;width:auto;max-width:54vw;bottom:auto;font-size:11px;padding:6px 8px;max-height:58px;overflow:hidden;box-sizing:border-box;cursor:pointer;z-index:20}
+  #total .row{font-size:11px;line-height:1.5;flex-wrap:nowrap;white-space:nowrap}
+  #totalBody{max-height:34px;overflow:hidden}
+  body.mp-total-open #total{max-width:calc(100vw - 16px);max-height:42dvh;overflow-y:auto}
+  body.mp-total-open #totalBody{max-height:none;overflow-y:auto}
+  body.mp-on #total{display:none}
+  #log{display:flex;top:48px;right:8px;left:auto;width:auto;min-width:96px;bottom:auto;height:30px;z-index:20;box-sizing:border-box}
+  #logHead{padding:5px 8px;font-size:11.5px;cursor:pointer;min-height:30px;box-sizing:border-box}
+  #logHead label{display:none}
+  #logBody{display:none;font-size:11.5px}
+  body.mp-log-open #log{width:calc(100vw - 16px);height:160px}
+  body.mp-log-open #logBody{display:block}
+  body.mp-log-open #logHead label{display:flex}
+  #toast{left:50%;bottom:calc(var(--mp-sheet) + 128px);max-width:calc(100vw - 24px);width:max-content;box-sizing:border-box;font-size:13px;padding:8px 12px;text-align:center;overflow-wrap:anywhere;z-index:400}
+  /* --- 警告/ダイアログ (画面内に収める) --- */
+  #alert{left:10px;right:10px;top:50%;transform:translateY(-50%);max-width:none;width:auto;font-size:14px;padding:14px;max-height:calc(100dvh - 32px);overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box;flex-wrap:wrap}
+  #alert::before{font-size:20px}
+  #alert .alert-btns{flex-wrap:wrap;justify-content:center}
+  #alert button{min-height:44px;padding:8px 16px;font-size:14px}
+  #dlg{padding:10px;box-sizing:border-box}
+  .dlg-box{width:100%;max-width:480px;max-height:calc(100dvh - 20px);overflow-y:auto;padding:16px 14px;box-sizing:border-box;overflow-wrap:anywhere}
+  #dlg.result .dlg-box{width:100%}
+  .dlg-box h2{font-size:16px}
+  #dlgM{font-size:14px}
+  #dlgD{font-size:12.5px}
+  .dlg-btns button{flex:1 1 118px;min-height:46px;font-size:14px}
+  .rep-grid{grid-template-columns:1fr}
+  .clash span{font-size:44px}
+  #warningModal{padding:12px;box-sizing:border-box}
+  #warningModal .modal-box{width:100%;max-width:420px;max-height:calc(100dvh - 24px);overflow-y:auto;padding:16px;box-sizing:border-box;overflow-wrap:anywhere}
+  #warningModal h2{font-size:15px}
+  #warningModal p{font-size:13.5px}
+  #warningModal .modal-actions{flex-wrap:wrap}
+  #warningModal button{min-height:44px;padding:8px 16px;font-size:14px}
+  #tutBubble{width:calc(100vw - 16px);max-height:62dvh;overflow-y:auto;padding:12px;box-sizing:border-box}
+  #tutTitle{font-size:14px}
+  #tutBody{font-size:12.5px}
+  /* --- 設定/開始バー --- */
+  #settingsPanel .set-box{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);margin:10px auto;padding:16px 14px;overflow-y:auto;box-sizing:border-box}
+  #settingsPanel h2{font-size:16px}
+  #settingsPanel label{font-size:13.5px;min-height:40px;padding:4px 0}
+  .set-legend{grid-template-columns:1fr}
+  #startBar{top:48px;width:calc(100vw - 16px);min-width:0;padding:8px;box-sizing:border-box}
+  #startBar .sb-row{flex-wrap:wrap}
+  #sbQuery{font-size:16px;min-height:42px;padding:8px 9px}
+  #sbPref,#sbSub{font-size:16px;min-height:42px;max-width:48%}
+  #sbSel{font-size:12.5px}
+  .sb-cand{padding:10px;font-size:14px;min-height:44px;box-sizing:border-box}
+  .sb-confirm{min-height:46px;font-size:14px;padding:8px 14px}
+  /* --- 対戦パネル/バー/エラー --- */
+  body.mp-bar-open #mpBar .mp-sm{display:block}
+}
+/* 小さい画面 (高さ700px以下) */
+@media (max-width:720px) and (max-height:700px){
+  :root{--uipanel:42dvh}
+  body.mp-sheet-open{--mp-sheet:42dvh}
+  .ss-title{font-size:clamp(21px,6.5vw,26px)}
+  .ss-btn{min-height:44px;font-size:14px}
+}
+/* 横向き (高さが低い画面) */
+@media (orientation:landscape) and (max-height:500px){
+  #startScreen{padding:8px;box-sizing:border-box}
+  .ss-box{width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow-y:auto;padding:12px 16px;box-sizing:border-box}
+  .ss-title{font-size:25px}
+  .ss-sub{font-size:12px;margin-bottom:10px}
+  .ss-btn{width:min(380px,90%);min-height:42px;padding:8px;font-size:14px;margin:6px auto}
+  .ss-credit{margin-top:10px}
+  #alert{left:10px;right:10px;top:50%;transform:translateY(-50%);max-width:none;width:auto;font-size:13.5px;padding:12px;max-height:calc(100dvh - 20px);overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box}
+  #alert::before{font-size:18px}
+  #dlg{padding:8px;box-sizing:border-box}
+  .dlg-box{width:min(560px,100%);max-height:calc(100dvh - 16px);overflow-y:auto;padding:14px;box-sizing:border-box;overflow-wrap:anywhere}
+  .dlg-box h2{font-size:15px}
+  #dlgM{font-size:13.5px}
+  .dlg-btns button{min-height:42px;font-size:13.5px}
+  #warningModal{padding:8px;box-sizing:border-box}
+  #warningModal .modal-box{width:min(460px,100%);max-height:calc(100dvh - 16px);overflow-y:auto;padding:14px;box-sizing:border-box;overflow-wrap:anywhere}
+  #toast{max-width:calc(100vw - 24px);box-sizing:border-box;font-size:13px;overflow-wrap:anywhere;z-index:400}
+  /* 横向きでは下部シートではなく右パネルに戻す (ui-mobile時) */
+  body.ui-mobile{--mp-side:min(320px,44vw)}
+  body.ui-mobile #map,body.ui-mobile #adminMap{inset:0 var(--mp-side) 0 0}
+  body.ui-mobile #side{top:0;bottom:0;left:auto;right:0;width:var(--mp-side);height:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:0;border-left:2px solid rgba(199,154,46,.45);font-size:12.5px}
+  body.ui-mobile #mapSwitcher{left:0;right:var(--mp-side);flex-wrap:nowrap}
+  body.ui-mobile #mapSwitcher button{flex:1 1 0;height:38px;min-height:38px;font-size:11.5px;padding:0 1px}
+  body.ui-mobile #mapSwitcher #settingsBtn,body.ui-mobile #mapSwitcher #savePanelBtn69{flex:0 0 40px}
+  body.ui-mobile #orderBar,body.ui-mobile #adminBanner{top:38px;left:0;right:var(--mp-side)}
+  body.ui-mobile #mpBar{top:auto;bottom:8px;left:8px;right:calc(var(--mp-side) + 8px);transform:none;max-width:none}
+  body.ui-mobile #mpReadyBtn{flex:1 1 auto;order:0}
+  body.ui-mobile #total{left:8px;right:auto;width:230px;bottom:8px}
+  body.ui-mobile #toast{left:calc((100vw - var(--mp-side)) / 2);bottom:110px}
+  body.ui-mobile #extra{top:38px;bottom:0;left:0;right:var(--mp-side);width:auto}
+  body.ui-mobile #agriPage{top:38px;right:var(--mp-side);bottom:0}
+  body.ui-mobile .maplibregl-ctrl-bottom-right,body.ui-mobile .maplibregl-ctrl-bottom-left{bottom:6px}
+  #mpSheetHandle{display:none}
+  body.ui-mobile #log{top:46px;right:calc(var(--mp-side) + 8px)}
+  body.ui-mobile #total{top:46px}
+}
+
 .ss-uimode { margin-top: 14px; font-size: 14px; color: #cfd6dd; }
 .ss-uimode select { margin-left: 8px; min-height: 40px; font-size: 15px; background: #14181d; color: #e8ecf0; border: 1px solid #3a4047; border-radius: 6px; padding: 4px 8px; }
 .ss-uinote { font-size: 11px; color: #8b939c; margin: 6px 0 0; }
-body.ui-mobile .ss-box { padding: 20px 14px; width: calc(100vw - 20px); }
-body.ui-mobile .ss-title { font-size: 27px; }
-body.ui-mobile .ss-btn { width: 100%; min-height: 50px; font-size: 16px; margin-top: 8px; }
 `;
 document.head.appendChild(st); }
 { const box = document.querySelector('#startScreen .ss-box');
@@ -5745,6 +5888,7 @@ if (anchor) { parent.insertBefore(h, anchor); parent.insertBefore(l1, anchor); p
 else { parent.appendChild(h); parent.appendChild(l1); parent.appendChild(l2); parent.appendChild(note); }
 } }
 document.addEventListener('change', (e) => { if (e.target && e.target.name === 'uiMode') applyUiMode(e.target.value); });
+try { if (!localStorage.getItem('uiMode') && window.innerWidth <= 720) uiMode = 'mobile'; } catch (e) {}
 applyUiMode(uiMode, false);
 
 /* ================= v59: 移動失敗の理由表示・情報の秘匿・諜報検索の補助 ================= */
@@ -9459,6 +9603,28 @@ try {
 const _ftt99 = fogToTop;
 fogToTop = function () { const r = _ftt99.apply(this, arguments); agriRoutesToTop99(); return r; };
 } catch (e) {}
+</script>
+<script>
+/* v100: スマホ用クローム (下パネル開閉・ステータス/ログ折りたたみ・セーフエリア) */
+(function () {
+  try { var vm = document.querySelector('meta[name="viewport"]'); if (vm && !/viewport-fit/.test(vm.content)) vm.content += ', viewport-fit=cover'; } catch (e) {}
+  function init() {
+    var side = document.getElementById('side');
+    if (side && !document.getElementById('mpSheetHandle')) {
+      var hd = document.createElement('div');
+      hd.id = 'mpSheetHandle'; hd.setAttribute('role', 'button');
+      var sync = function () { hd.textContent = document.body.classList.contains('mp-sheet-open') ? '▼ パネルを閉じて地図を広げる' : '▲ パネルを開く（タブ・情報）'; };
+      hd.onclick = function () { document.body.classList.toggle('mp-sheet-open'); sync(); setTimeout(function () { try { if (window.map) map.resize(); if (window.adminMap) adminMap.resize(); } catch (e) {} }, 280); };
+      side.insertBefore(hd, side.firstChild); sync();
+      side.addEventListener('toggle', function (e) { if (e.target && e.target.open && window.innerWidth <= 720) { document.body.classList.add('mp-sheet-open'); sync(); } }, true);
+    }
+    var tot = document.getElementById('total');
+    if (tot && !tot.dataset.mpChrome) { tot.dataset.mpChrome = '1'; tot.addEventListener('click', function () { document.body.classList.toggle('mp-total-open'); }); }
+    var lh = document.getElementById('logHead');
+    if (lh && !lh.dataset.mpChrome) { lh.dataset.mpChrome = '1'; lh.addEventListener('click', function (e) { if (e.target && e.target.tagName !== 'INPUT' && e.target.tagName !== 'LABEL') document.body.classList.toggle('mp-log-open'); }); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
 </script>
 </body>
 </html>
