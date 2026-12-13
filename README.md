@@ -37,3 +37,7 @@
 | `N10_2024/n10_emergency_transport_roads_10m.geojson` | 緊急輸送道路（表示用） |
 | `municipal_roads_display.geojson` | 市町村道・幅13m以上（表示用に軽量化） |
 | `data.js` | 旧版互換用ダミー（未使用） |
+
+## 注意（旧データ）
+
+- `agri_rice.json` は米のみの旧版データで、現在のゲームは読み込んでいません（現行は `agri_data.json`）。旧版との互換・参照用に残してあるもので、削除するかどうかは未決定です。
