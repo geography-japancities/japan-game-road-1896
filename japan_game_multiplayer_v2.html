@@ -605,12 +605,17 @@ const METRICS = {
   deg:   { expr: ['interpolate', ['linear'], ['get', '__deg'], 1, GREENS[0], 6, GREENS[1], 13, GREENS[2]], note: '隣接数が多いほど濃くなります' }
 };
 
+const IS_IOS107 = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);   // v107: iOS Safariメモリ対策
+const PIXEL_RATIO107 = Math.min(window.devicePixelRatio || 1, IS_IOS107 ? 1.5 : 2);   // v107: pixelRatio上限(iOS 1.5 / その他2)
+const TILE_CACHE107 = IS_IOS107 ? 24 : 48;   // v107: タイルキャッシュ上限
 const map = new maplibregl.Map({
   container: 'map',
   style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
   center: [138.0, 36.1],
   zoom: 7,
   maxZoom: 14,
+  pixelRatio: PIXEL_RATIO107,
+  maxTileCacheSize: TILE_CACHE107,
   attributionControl: false
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
@@ -621,17 +626,80 @@ function fitJapan(mp, setMin) { try { mp.fitBounds(JAPAN_BOUNDS, { padding: 6, d
 fitJapan(map, true);
 
 // 内政マップ（軍事マップとは独立）
-const adminMap = new maplibregl.Map({
-  container: 'adminMap',
-  style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'admin-bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
-  center: [138.0, 36.1],
-  zoom: 7,
-  maxZoom: 14,
-  pitch: 45,
-  minPitch: 20,
-  maxPitch: 70,
-  attributionControl: false
-});
+// v107: 遅延生成+閉じたら破棄(map.remove())。未生成の間は無害なスタブを置き、
+// 既存の adminMap 参照(getSource/getLayer等)がそのまま安全に空振りするようにする。
+let adminReal107 = false;
+function adminStub107() {
+  const noop = () => undefined;
+  return { __stub107: true, getSource: noop, getLayer: noop, getStyle: () => ({ layers: [], sources: {} }),
+    isStyleLoaded: () => false, loaded: () => false, on: noop, once: noop, off: noop,
+    resize: noop, remove: noop, addSource: noop, addLayer: noop, moveLayer: noop,
+    setLayoutProperty: noop, setPaintProperty: noop, setFeatureState: noop, removeFeatureState: noop,
+    hasImage: () => false, addImage: noop, queryRenderedFeatures: () => [],
+    getZoom: () => 7, getCenter: () => ({ lng: 138, lat: 36.1, toArray: () => [138, 36.1] }),
+    getBearing: () => 0, getPitch: () => 45, jumpTo: noop, flyTo: noop, fitBounds: noop,
+    setMinZoom: noop, setMaxZoom: noop, getTerrain: () => null, setTerrain: noop,
+    getCanvas: () => null, getContainer: () => document.getElementById('adminMap') };
+}
+let adminMap = adminStub107();
+let adminReadyWaiters107 = [];
+function whenAdminReady107() {
+  if (!adminReal107) return Promise.resolve(false);
+  if (adminMap.isStyleLoaded()) return Promise.resolve(true);
+  // v107: loadが遅れても5秒で先へ進む(追加ソース投入は可能。固まらせない)
+  return Promise.race([new Promise((res) => adminReadyWaiters107.push(res)),
+    new Promise((res) => setTimeout(() => res(adminReal107), 5000))]);
+}
+function adminLoading107(on) {
+  const c = document.getElementById('adminMap'); if (!c) return;
+  let el = document.getElementById('adminLoading107');
+  if (on) {
+    if (!el) { el = document.createElement('div'); el.id = 'adminLoading107'; el.textContent = '内政マップを読み込み中…';
+      el.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d7ecf7;background:rgba(16,43,70,.55);font-size:15px;z-index:5;pointer-events:none';
+      c.appendChild(el); }
+    el.style.display = 'flex';
+  } else if (el) el.style.display = 'none';
+}
+function createAdminMap107() {
+  if (adminReal107) return adminMap;
+  adminMap = new maplibregl.Map({
+    container: 'adminMap',
+    style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'admin-bg', type: 'background', paint: { 'background-color': '#102B46' } }] },
+    center: [138.0, 36.1],
+    zoom: 7,
+    maxZoom: 14,
+    pitch: 45,
+    minPitch: 20,
+    maxPitch: 70,
+    pixelRatio: PIXEL_RATIO107,
+    maxTileCacheSize: TILE_CACHE107,
+    attributionControl: false
+  });
+  adminReal107 = true;
+  adminLoading107(true);
+  adminMap.on('load', () => {
+    adminLoading107(false);
+    const w = adminReadyWaiters107; adminReadyWaiters107 = []; w.forEach((r) => r(true));
+    updateAdminMap();
+  });
+  setTimeout(() => {   // v107: loadが来なくても読み込み表示を消して描画を試みる
+    if (adminReal107 && !adminMap.isStyleLoaded()) { adminLoading107(false); try { updateAdminMap(); } catch (e) {} }
+  }, 6000);
+  try { registerAdminClicks107(); } catch (e) {}
+  return adminMap;
+}
+function destroyAdminMap107() {
+  if (!adminReal107) return;
+  try { adminMap.remove(); } catch (e) {}
+  adminMap = adminStub107(); adminReal107 = false;
+  // 破棄したマップ側のソースに紐づく状態を初期化(次回生成時に作り直す)
+  try { landUseLoaded = false; } catch (e) {}
+  try { waterDone.a = false; } catch (e) {}
+  try { adminFsCache = {}; } catch (e) {}
+  try { fogSigA97 = ''; fogDoneA = -1; } catch (e) {}
+  const w = adminReadyWaiters107; adminReadyWaiters107 = []; w.forEach((r) => r(false));
+  adminLoading107(false);
+}
 
 function updateAdminMap() {
   if (!geo || !adminMap.isStyleLoaded()) return;
@@ -663,6 +731,7 @@ function updateAdminMap() {
   updateAdminStates();
   ensureAdminRoads();
   if (landUseOn) ensureLandUse();
+  if (typeof waterOn === 'function' && waterOn()) ensureWater();   // v107: 内政側の河川・湖沼は生成時に読み込む
 }
 
 /* ---------- v15: 内政マップの追加表示(勢力範囲・支部範囲・設置可能・道路・用途地域) ---------- */
@@ -708,34 +777,60 @@ function updateAdminStates() {
     } else adminMap.getSource('admin-factories').setData({ type: 'FeatureCollection', features: ffeats });
   } catch (e) {}
 }
+let adminRoadsLoading107 = false;
 async function ensureAdminRoads() {   // 内政マップにも道路を表示(設定の表示ON/OFFと連動)
+  // v107: 設定ONの道路だけを、内政マップ表示時に初めて読み込む(OFFのデータは保持しない)
+  if (!adminReal107 || adminRoadsLoading107) return;
+  const wantN10 = $('setN10') && $('setN10').checked, wantMuni = $('setMuni') && $('setMuni').checked;
+  if (!wantN10 && !wantMuni) return;
+  adminRoadsLoading107 = true;
   try {
-    if (!adminMap.getSource('admin-n10')) {
-      const r = await fetch('./n10_display.geojson'); if (!r.ok) return;   // v46: 表示用軽量コピー
-      adminMap.addSource('admin-n10', { type: 'geojson', data: await r.json() });
-      adminMap.addLayer({ id: 'admin-n10-line', type: 'line', source: 'admin-n10', paint: { 'line-color': '#c9a227', 'line-width': 1.5, 'line-opacity': 0.85 } });
+    await whenAdminReady107();
+    if (wantN10 && adminReal107 && !adminMap.getSource('admin-n10')) {
+      toast('緊急輸送道路データを読み込み中…');
+      const r = await fetch('./n10_display.geojson');   // v46: 表示用軽量コピー
+      if (r.ok && adminReal107 && !adminMap.getSource('admin-n10')) {
+        adminMap.addSource('admin-n10', { type: 'geojson', data: await r.json() });
+        adminMap.addLayer({ id: 'admin-n10-line', type: 'line', source: 'admin-n10', paint: { 'line-color': '#c9a227', 'line-width': 1.5, 'line-opacity': 0.85 } });
+      }
     }
-    if (!adminMap.getSource('admin-muni')) {
-      const r = await fetch('./municipal_roads_display.geojson'); if (!r.ok) return;
-      adminMap.addSource('admin-muni', { type: 'geojson', data: await r.json() });
-      adminMap.addLayer({ id: 'admin-muni-line', type: 'line', source: 'admin-muni', paint: { 'line-color': '#79828e', 'line-width': 0.8, 'line-opacity': 0.5 } }, 'admin-n10-line');
+    if (wantMuni && adminReal107 && !adminMap.getSource('admin-muni')) {
+      toast('市町村道データを読み込み中…');
+      const r = await fetch('./municipal_roads_display.geojson');
+      if (r.ok && adminReal107 && !adminMap.getSource('admin-muni')) {
+        adminMap.addSource('admin-muni', { type: 'geojson', data: await r.json() });
+        adminMap.addLayer({ id: 'admin-muni-line', type: 'line', source: 'admin-muni', paint: { 'line-color': '#79828e', 'line-width': 0.8, 'line-opacity': 0.5 } },
+          adminMap.getLayer('admin-n10-line') ? 'admin-n10-line' : undefined);
+      }
     }
   } catch (e) { /* 道路データが無ければ表示しない */ }
   applyAdminRoadVis();
+  adminRoadsLoading107 = false;
 }
 function applyAdminRoadVis() {
   const n10 = $('setN10'), muni = $('setMuni');
   if (adminMap.getLayer('admin-n10-line')) adminMap.setLayoutProperty('admin-n10-line', 'visibility', n10 && n10.checked ? 'visible' : 'none');
   if (adminMap.getLayer('admin-muni-line')) adminMap.setLayoutProperty('admin-muni-line', 'visibility', muni && muni.checked ? 'visible' : 'none');
+  // v107: ONにしたのに未読込なら、その場で読み込む(内政マップ表示中のみ)
+  if (adminReal107 && !adminRoadsLoading107 &&
+      ((n10 && n10.checked && !adminMap.getSource('admin-n10')) || (muni && muni.checked && !adminMap.getSource('admin-muni')))) ensureAdminRoads();
 }
 const LANDUSE_COL = { 1: '#a8d08d', 2: '#c5e0a8', 3: '#7fb069', 4: '#95c98a', 5: '#f2e394', 6: '#eed97a', 7: '#e4c65b', 8: '#f2a65a', 9: '#d96c4f', 10: '#b08968', 11: '#8d99ae', 12: '#6d7f94' };
 const LANDUSE_NAME = { 1: '第一種低層住居専用地域', 2: '第二種低層住居専用地域', 3: '第一種中高層住居専用地域', 4: '第二種中高層住居専用地域', 5: '第一種住居地域', 6: '第二種住居地域', 7: '準住居地域', 8: '近隣商業地域', 9: '商業地域', 10: '準工業地域', 11: '工業地域', 12: '工業専用地域' };
+let landUseLoading107 = false;
 async function ensureLandUse() {   // 用途地域(国土数値情報 A29)を内政マップに表示
+  if (!adminReal107) return;   // v107: 内政マップ未生成なら読まない(生成時に updateAdminMap が呼ぶ)
   if (landUseLoaded) { if (adminMap.getLayer('admin-landuse')) adminMap.setLayoutProperty('admin-landuse', 'visibility', 'visible'); return; }
+  if (landUseLoading107) return;
+  landUseLoading107 = true;
   try {
+    toast('用途地域データを読み込み中…');
+    await whenAdminReady107();
+    if (!adminReal107) return;
     const r = await fetch('./landuse_zones.geojson');
     if (!r.ok) { toast('用途地域データ(landuse_zones.geojson)が見つかりません'); return; }
     const data = await r.json();
+    if (!adminReal107) return;
     if (!adminMap.getSource('admin-landuse')) {
       adminMap.addSource('admin-landuse', { type: 'geojson', data });
       adminMap.addLayer({ id: 'admin-landuse', type: 'fill', source: 'admin-landuse',
@@ -743,9 +838,10 @@ async function ensureLandUse() {   // 用途地域(国土数値情報 A29)を内
     } else adminMap.getSource('admin-landuse').setData(data);
     landUseLoaded = true;
   } catch (e) { toast('用途地域データを読み込めませんでした'); }
+  finally { landUseLoading107 = false; }
 }
 
-adminMap.on('load', updateAdminMap);
+// v107: adminMap の load 登録は createAdminMap107 内で行う(遅延生成のため)
 
 let geo = null;
 
@@ -777,13 +873,14 @@ async function ensureN10RoadsLayer() {
     });
   }
   if (!map.isStyleLoaded()) {
-    await new Promise(resolve => map.once('load', resolve));
+    await Promise.race([new Promise(resolve => map.once('load', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]);   // v107: load発火済みでも固まらない
   }
 
   if (map.getSource('n10-emergency-roads')) return;
 
   if (!n10RoadsLoading) {
     n10RoadsLoading = (async () => {
+      toast('緊急輸送道路データを読み込み中…');   // v107: 初回ON時の待ちを明示
       const response = await fetch('./n10_display.geojson');   // v46: 表示用軽量コピー
       if (!response.ok) {
         throw new Error(`N10 GeoJSONの読み込みに失敗しました: HTTP ${response.status}`);
@@ -839,8 +936,9 @@ $('settingsBtn').addEventListener('click', () => {
 $('settingsClose').addEventListener('click', () => { $('settingsPanel').hidden = true; $('settingsBtn').classList.remove('active'); });
 $('setNoAlert').addEventListener('change', (e) => { suppressAlerts = e.target.checked; if (suppressAlerts) { alerts = []; cur = null; $('alert').hidden = true; } });
 // v34: 地形の3D化(国土地理院DEMをTerrarium形式タイル化し、MapLibreのterrainで立体表示する。陰影画像は廃止)
-let terrain3dOn = true;
-function ensureTerrain(mp) { try {
+let terrain3dOn = !IS_IOS107;   // v107: iOSでは地形3D(DEMタイル+陰影)を既定OFF。設定でONに戻せる
+if (IS_IOS107) { const tc107 = $('setTerrain3d'); if (tc107) tc107.checked = false; }
+function ensureTerrain(mp) { if (!mp || mp.__stub107) return; try {
   if (!mp.getSource('terrain-dem')) mp.addSource('terrain-dem', { type: 'raster-dem', tiles: ['./terrain_tiles/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, minzoom: 4, maxzoom: 9 });
   if (!mp.getLayer('terrain-hillshade')) {   // v35: 地形陰影を復活(3Dと併用)
     const before = ['line', 'admin-line', 'admin-ranges-line'].find((id) => mp.getLayer(id));
@@ -848,7 +946,7 @@ function ensureTerrain(mp) { try {
   }
   if (terrain3dOn && !mp.getTerrain()) mp.setTerrain({ source: 'terrain-dem', exaggeration: 3.5 });   // v36: 誇張3.5倍
 } catch (e) { /* DEMタイルが無い環境では無効 */ } }
-function applyTerrain() { [map, adminMap].forEach((mp) => { try { if (!mp) return; if (terrain3dOn) ensureTerrain(mp); else if (mp.getTerrain()) mp.setTerrain(null); if (mp.getLayer('terrain-hillshade')) mp.setLayoutProperty('terrain-hillshade', 'visibility', terrain3dOn ? 'visible' : 'none'); } catch (e) {} }); }
+function applyTerrain() { [map, adminMap].forEach((mp) => { try { if (!mp || mp.__stub107) return; if (terrain3dOn) ensureTerrain(mp); else if (mp.getTerrain()) mp.setTerrain(null); if (mp.getLayer('terrain-hillshade')) mp.setLayoutProperty('terrain-hillshade', 'visibility', terrain3dOn ? 'visible' : 'none'); } catch (e) {} }); }
 $('setTerrain3d').addEventListener('change', (e) => { terrain3dOn = e.target.checked; applyTerrain(); });
 $('setLandUse').addEventListener('change', (e) => {
   landUseOn = e.target.checked;
@@ -892,11 +990,12 @@ async function ensureMuniRoadsLayer() {
     });
   }
   if (!map.isStyleLoaded()) {
-    await new Promise(resolve => map.once('load', resolve));
+    await Promise.race([new Promise(resolve => map.once('load', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]);   // v107: load発火済みでも固まらない
   }
   if (map.getSource('municipal-roads')) return;
   if (!muniRoadsLoading) {
     muniRoadsLoading = (async () => {
+      toast('市町村道データを読み込み中…');   // v107: 初回ON時の待ちを明示
       const response = await fetch('./municipal_roads_display.geojson');
       if (!response.ok) {
         throw new Error(`市町村道GeoJSONの読み込みに失敗しました: HTTP ${response.status}`);
@@ -1283,6 +1382,7 @@ function assignColors() {
 const colorOf = (f) => (f === PLAYER ? '#94702a' : NPC_PAL[fcol[f] ?? hash(f) % NPC_PAL.length]);
 let countryOf = {}, usedCountries = new Set();   // v17: 20自治体超で国名になる
 const fname = (f) => {
+  if (window.mpFacLabel) { const _l = window.mpFacLabel(f); if (_l) return _l; }
   if (f === PLAYER) return '自勢力';
   if (cfg.blocNames && cfg.blocNames[f]) return cfg.blocNames[f];
   if (countryOf[f]) return countryOf[f];
@@ -1334,7 +1434,7 @@ function refreshColors() {
   }
   updateArmyMarkers();
   try { updateSnowLayer(); } catch (e) {}   // v47: 積雪表示
-  if (!waterDone.m || !waterDone.a) ensureWater();   // v48: 河川・湖沼(未完了なら再試行)
+  if (started && waterOn() && (!waterDone.m || (!waterDone.a && adminReal107))) ensureWater();   // v107: 開始後・設定ONの時だけ読む
   try { updateStartBar(); } catch (e) {}   // v49: 選択バー
 }
 
@@ -1651,13 +1751,25 @@ function warpProgress(info, p) {
 }
 // v15: 経路座標と低速区間(頂点範囲)から、時間率→距離率のワープ表を作る。
 // 通常区間の時間係数は (1-cut)、低速区間は (1-cut)+1.0(速度半分の追加時間を足し算する)
+// v107: LRU上限付きキャッシュ(Safariメモリ対策)。上限超過時は古いものから捨てる
+function lruSet107(m, key, val, cap) {
+  if (m.has(key)) m.delete(key);
+  m.set(key, val);
+  const c = cap || 2000;
+  while (m.size > c) m.delete(m.keys().next().value);
+}
+function lruGet107(m, key) {
+  if (!m.has(key)) return undefined;
+  const v = m.get(key); m.delete(key); m.set(key, v);
+  return v;
+}
 const warpCache = new Map();   // v24: 同じ区間のワープ表は使い回す(NPCは全員cut=0なので特に効く)
 function warpCached(from, to, route, ranges, cut) {
   const key = from + '|' + to + '|' + cut;
-  if (warpCache.has(key)) return warpCache.get(key);
+  const hit107 = lruGet107(warpCache, key);
+  if (hit107 !== undefined) return hit107;
   const w = warpFromSegs(route, ranges, cut);
-  if (warpCache.size > 6000) warpCache.clear();
-  warpCache.set(key, w);
+  lruSet107(warpCache, key, w, 1500);   // v107: 6,000件全消去→1,500件LRU
   return w;
 }
 function warpFromSegs(coords, ranges, cut) {
@@ -1797,17 +1909,17 @@ const armyRoutePending = new Map();
 // 道路経路を一度だけ取得し、宣戦判定・NPC・軍隊表示で共用する。
 function ensureArmyRoute(from, to) {
   const key = `${from}|${to}`;
-  if (armyRouteCache.has(key)) return Promise.resolve(armyRouteCache.get(key));
+  if (armyRouteCache.has(key)) return Promise.resolve(lruGet107(armyRouteCache, key));   // v107: LRU参照更新
   if (armyRoutePending.has(key)) return armyRoutePending.get(key);
   if (armyRoutesStatic) {
     const direct = armyRoutesStatic[key];
-    if (direct) { armyRouteCache.set(key, direct); return Promise.resolve(direct); }
+    if (direct) { lruSet107(armyRouteCache, key, direct); return Promise.resolve(direct); }
     const rev = armyRoutesStatic[`${to}|${from}`];
-    if (rev) { const route = [...rev].reverse(); armyRouteCache.set(key, route); return Promise.resolve(route); }
+    if (rev) { const route = [...rev].reverse(); lruSet107(armyRouteCache, key, route); return Promise.resolve(route); }
   }
   const a = armyPoint(from), b = armyPoint(to);
-  if (!a || !b) { armyRouteCache.set(key, null); return Promise.resolve(null); }
-  if (!ROUTE_API_ENABLED) { if (armyRoutesStatic) armyRouteCache.set(key, null); return Promise.resolve(null); }   // v19: 静的データに無いペアはnull固定、読込前は何もしない(再試行ループ防止)
+  if (!a || !b) { lruSet107(armyRouteCache, key, null); return Promise.resolve(null); }
+  if (!ROUTE_API_ENABLED) { if (armyRoutesStatic) lruSet107(armyRouteCache, key, null); return Promise.resolve(null); }   // v19: 静的データに無いペアはnull固定、読込前は何もしない(再試行ループ防止)
   const params = new URLSearchParams({
     startLon: String(a[0]), startLat: String(a[1]),
     endLon: String(b[0]), endLat: String(b[1]),
@@ -1818,10 +1930,10 @@ function ensureArmyRoute(from, to) {
     .then(data => {
       const coords = data?.geometry?.coordinates;
       const route = data?.type === 'Feature' && data.geometry?.type === 'LineString' && Array.isArray(coords) && coords.length >= 2 ? coords : null;
-      armyRouteCache.set(key, route);
+      lruSet107(armyRouteCache, key, route);
       return route;
     })
-    .catch(() => { if (armyRoutesStatic) armyRouteCache.set(key, null); return null; })   // v17: 静的データ読込前はnullを固定しない(読込後に引けるように)
+    .catch(() => { if (armyRoutesStatic) lruSet107(armyRouteCache, key, null); return null; })   // v17: 静的データ読込前はnullを固定しない(読込後に引けるように)
     .finally(() => {
       armyRoutePending.delete(key);
       if (started) renderGame();
@@ -2185,7 +2297,7 @@ function setExtra(m) {   // 左側に追加の画面(投資ツリー / 戦争状
 /* ---------- 戦争状況の別マップ ---------- */
 function initWarMap() {
   if (wmap || !geo) return;
-  wmap = new maplibregl.Map({ container: 'wmap', style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] }, center: [138, 36.1], zoom: 6, attributionControl: false });
+  wmap = new maplibregl.Map({ container: 'wmap', style: { version: 8, glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102B46' } }] }, center: [138, 36.1], zoom: 6, pixelRatio: PIXEL_RATIO107, maxTileCacheSize: TILE_CACHE107, attributionControl: false });
   wmap.on('load', () => {
     wmap.addSource('w', { type: 'geojson', data: geo, promoteId: '__code' });
     wmap.addLayer({ id: 'wf', type: 'fill', source: 'w', paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#2b3035'] } });
@@ -2464,9 +2576,9 @@ function coastPoint(code, toward) {
 }
 function seaRoute(from, to) {
   const key = from + '|' + to;
-  if (seaRouteCache.has(key)) return seaRouteCache.get(key);
+  if (seaRouteCache.has(key)) return lruGet107(seaRouteCache, key);   // v107: LRU参照更新
   const pre = seaLineCoords(from, to);   // v33: 事前計算済みの海上経路(陸路レッグ付き)
-  if (pre) { seaRouteCache.set(key, pre); return pre; }
+  if (pre) { lruSet107(seaRouteCache, key, pre); return pre; }
   const a = armyPoint(from), b = armyPoint(to);
   const ca = coastPoint(from, b), cb = coastPoint(to, a);
   const pts = [a];
@@ -2474,7 +2586,7 @@ function seaRoute(from, to) {
   if (dist(ca, cb) > 0.03) pts.push(cb);
   if (dist(cb, b) > 0.03) pts.push(b);
   const r = pts.length >= 2 ? pts : [a, b];
-  seaRouteCache.set(key, r);
+  lruSet107(seaRouteCache, key, r);
   return r;
 }
 const posAt = (o, p) => {
@@ -2885,10 +2997,9 @@ const wideCache = new Map(); let wideCacheVer = -1;   // v24: 広域カバレッ
 function coverageMapWide(code, fac, maxHops) {
   if (wideCacheVer !== ownerVer) { wideCache.clear(); wideCacheVer = ownerVer; }
   const wkey = code + '|' + fac + '|' + maxHops;
-  if (wideCache.has(wkey)) return wideCache.get(wkey);
+  if (wideCache.has(wkey)) return lruGet107(wideCache, wkey);
   const out = coverageMapWideInner(code, fac, maxHops);
-  if (wideCache.size > 8000) wideCache.clear();
-  wideCache.set(wkey, out);
+  lruSet107(wideCache, wkey, out, 1500);   // v107: 8,000件全消去→1,500件LRU
   return out;
 }
 function coverageMapWideInner(code, fac, maxHops) {
@@ -2978,22 +3089,21 @@ function startMusterAdjust(fac, br, alloc, avails, rest, amount) {   // 按分�
 const hopKmCache = new Map();
 function hopKm(a, b) {
   const key = a + '|' + b;
-  if (hopKmCache.has(key)) return hopKmCache.get(key);
+  if (hopKmCache.has(key)) return lruGet107(hopKmCache, key);   // v107: LRU参照更新
   let r = armyRouteCache.get(key); if (!Array.isArray(r)) { const rv = armyRouteCache.get(b + '|' + a); if (Array.isArray(rv)) r = [...rv].reverse(); }   // v57: nullキャッシュ対策
   let km;
   if (Array.isArray(r)) { km = 0; for (let i = 0; i + 1 < r.length; i++) km += dist(r[i], r[i + 1]); }
   else km = dist(armyPoint(a), armyPoint(b));
-  hopKmCache.set(key, km); return km;
+  lruSet107(hopKmCache, key, km); return km;   // v107: 距離キャッシュ上限2,000件
 }
 const pathCache = new Map(); let pathCacheVer = -1; let pathCacheTurn = -1;   // v24: 経路探索の結果を使い回す(所有状況が変わったら作り直し)
 function pathTo(fac, from, target) {   // 自領を経由してtargetへ至る「距離(km)最小」の経路。ホップ数最小だと遠回りになるためダイクストラで探索する
   if (from === target) return null;
   if (pathCacheVer !== ownerVer || pathCacheTurn !== turn) { pathCache.clear(); pathCacheVer = ownerVer; pathCacheTurn = turn; }   // v59: 季節(積雪)で変わる到達可否をターンごとに再判定
   const pkey = fac + '|' + from + '|' + target;
-  if (pathCache.has(pkey)) return pathCache.get(pkey);
+  if (pathCache.has(pkey)) return lruGet107(pathCache, pkey);
   const res = pathToInner(fac, from, target);
-  if (pathCache.size > 8000) pathCache.clear();
-  if (res) pathCache.set(pkey, res);   // v59: 到達不可(null)はキャッシュしない(一時的な失敗の固定化防止)
+  if (res) lruSet107(pathCache, pkey, res, 1500);   // v107: 8,000件全消去→1,500件LRU   // v59: 到達不可(null)はキャッシュしない(一時的な失敗の固定化防止)
   return res;
 }
 function pathToInner(fac, from, target, avoidDL) {
@@ -3101,7 +3211,7 @@ function moveArmyB(army, target, mergePlanId, pre) {
     if (segs.length) o.slowSegsB = segs;
   }
   o.armyBId = army.id; o.mergePlanId = mergePlanId || null;
-  if (p.sea) o.isSea = true; else { o.isSea = false; armyRouteCache.set(army.code + '|' + target, p.route); }
+  if (p.sea) o.isSea = true; else { o.isSea = false; lruSet107(armyRouteCache, army.code + '|' + target, p.route); }
   if (army.fac === PLAYER) { ops.push(o); note(`${army.name}が${names[army.code]}から${names[target]}へ移動開始(${fmt(army.troops)}人・${o.eta}ターン)`, 'p'); }
   else launch(o);
   army.state = 'moving'; army.opId = o.id; army.fromCode = army.code; army.targetCode = target; army.mergePlanId = mergePlanId || null; army.opGone = false;
@@ -3662,6 +3772,7 @@ function ensureAdminOverlays() {
     }
   } catch (e) { /* 海上接続の表示失敗は無視 */ }
 }
+function registerAdminClicks107() {   // v107: 内政マップ生成のたびにクリック処理を登録する
 adminMap.on('click', (e) => {   // v27: 内政マップのクリック(支部マーク=統括範囲の表示切替 / 自治体=選択)
   if (orderUI.placeSel) return;   // 支部設置モード中は設置側の処理に任せる
   const bb = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
@@ -3686,6 +3797,7 @@ adminMap.on('click', 'admin-fill', (e) => {
   else { toast('その自治体は設置条件を満たしていません(隣接する自治体に他の統括本部・支部がないこと)'); return; }
   refreshAdminStates(); renderBranchTab();
 });
+}
 function renderBranchTab() {
   const el = $('branchBody'); if (!el) return;
   if (!started) { el.innerHTML = '<p>開始後に表示されます</p>'; return; }
@@ -4023,8 +4135,9 @@ let mapMode = 'military';
 function setMapMode(mode) {
   if (!['military', 'admin', 'investment', 'agri', 'intel'].includes(mode)) return;
   const prevMode = mapMode;   // v48: 離れるマップのカメラを覚えて、移るマップへ引き継ぐ
-  if (prevMode === 'admin') { const v = camOf(adminMap); if (v) camSync = v; }
+  if (prevMode === 'admin') { const v = camOf(adminMap); if (v) camSync = v; if (mode !== 'admin') destroyAdminMap107(); }   // v107: 内政を閉じたら破棄
   else if (prevMode === 'military' || prevMode === 'intel') { const v = camOf(map); if (v) camSync = v; }
+  if (mode === 'admin') createAdminMap107();   // v107: 内政を開く時に生成
   mapMode = mode;
   side.classList.remove('map-military', 'map-admin', 'map-investment', 'map-agri', 'map-intel');
   side.classList.add('map-' + mode);
@@ -4302,6 +4415,7 @@ const inp = $('dlGarrison');
 lineUI.garrison = Math.max(100, Math.floor(Number(inp && inp.value) || 1000));
 lineUI.active = true; lineUI.points = []; lineUI.crossings = []; lineUI.warn = '';
 setMapMode('military');
+if (!n10Polys) toast('緊急輸送道路データを読み込み中…');   // v107: 防衛ライン使用時に初めて読む
 ensureN10Roads();
 showOrderBar('防衛ライン: 始点を軍事マップでクリックしてください(自領内で、緊急輸送道路を横切るように引く)', '完了');
 try { renderDefLines();} catch (e) {}
@@ -4369,7 +4483,7 @@ map.addLayer({ id: 'deflines-line', type: 'line', source: 'deflines', paint: { '
 }
 /* --- ターン処理 --- */
 function dlNpcBuild(f) {
-  if (!n10Polys) { ensureN10Roads(); return; }
+  // v107: 形状データ(16MB)は、NPCが実際に建てようとする段になってから読み込む
   const mineL = defLines.filter((L) => L.fac === f);
   if (mineL.length >= 2) return;
   const brs = branches.filter((b) => b.fac === f);
@@ -4381,6 +4495,7 @@ function dlNpcBuild(f) {
     let spot = null;
     for (const c of coverageOf(br)) { const foe = (N[c] || []).find((y) => owner[y] && owner[y] !== f && hostileF(f, owner[y])); if (foe) { spot = { c, foe }; break; } }
     if (!spot) continue;
+    if (!n10Polys) { ensureN10Roads(); return; }   // v107: 建てる候補が見つかってから形状を読む
     const A = cen(spot.c), B = cen(spot.foe);
     const dv = [B[0] - A[0], B[1] - A[1]], dlen = Math.hypot(dv[0], dv[1]);
     if (!dlen) continue;
@@ -4820,17 +4935,9 @@ function loadFinish() {
   setTimeout(() => { const s = $('loadScreen'); if (s) { s.style.opacity = '0'; setTimeout(() => { s.style.display = 'none'; }, 450); } }, 350);
 }
 function ldTimeout(p, ms) { return Promise.race([p, new Promise((res) => setTimeout(res, ms))]); }   // 読み込み待ちが固まっても先へ進むための保険
-async function preloadHeavy() {   // 重い表示データを開始前に読み切る(設定でONにした瞬間に固まらないように)
-  loadFinish();   // v88: 読み込み完了は先に通知し、重い表示データは裏で読み切る(開始を待たせない)
-  try { await ldTimeout(ensureN10Roads(), 60000); } catch (e) {}   // 防衛ライン判定用の道路形状(21,779本)
-  loadStep('緊急輸送道路の形状');
-  try { await ldTimeout(ensureN10RoadsLayer(), 30000); if (!$('setN10').checked && map.getLayer('n10-emergency-roads-line')) map.setLayoutProperty('n10-emergency-roads-line', 'visibility', 'none'); } catch (e) {}
-  try { if (!adminMap.loaded()) await ldTimeout(new Promise((res) => adminMap.once('load', res)), 8000); await ldTimeout(ensureAdminRoads(), 30000); applyAdminRoadVis(); } catch (e) {}
-  loadStep('道路の表示データ');
-  try { await ldTimeout(ensureLandUse(), 30000); if (!landUseOn && adminMap.getLayer('admin-landuse')) adminMap.setLayoutProperty('admin-landuse', 'visibility', 'none'); } catch (e) {}
-  loadStep('用途地域データ');
-  try { await ldTimeout(ensureWater(), 30000); } catch (e) {}
-  loadStep('河川・湖沼データ');
+async function preloadHeavy() {
+  // v107: 重い表示データ(用途地域14MB・緊急輸送道路形状16MB・表示9.2MB・市町村道8.1MB・河川湖沼6.3MB)の
+  // 先読みを停止(Safariメモリ対策)。各データはレイヤーON時/防衛ライン使用時に読み込み、待ちは表示する。
   loadFinish();
 }
 
@@ -4941,9 +5048,10 @@ function applyWaterVis() {
   [[map, 'water-lake'], [map, 'water-river'], [adminMap, 'admin-water-lake'], [adminMap, 'admin-water-river']].forEach(([mp, id]) => { try { if (mp.getLayer(id)) mp.setLayoutProperty(id, 'visibility', v); } catch (e) {} });
 }
 async function ensureWater() {
-  if (waterDone.m && waterDone.a) return true;
+  if (waterDone.m && (waterDone.a || !adminReal107)) return true;   // v107: 内政未生成なら軍事側だけで完了扱い
   if (!waterData) {
     if (waterLoading) return waterLoading;
+    try { toast('河川・湖沼データを読み込み中…'); } catch (e) {}   // v107: 初回読み込みの待ちを明示
     waterLoading = (async () => { try { const r = await fetch('./rivers_lakes.geojson'); if (r.ok) waterData = await r.json(); } catch (e) {} waterLoading = null; })();
     await waterLoading;
     if (!waterData) return false;
@@ -4951,6 +5059,7 @@ async function ensureWater() {
   const jobs = [[map, 'water', 'line', 'm'], [adminMap, 'admin-water', 'admin-line', 'a']];
   for (const [mp, id, before, key] of jobs) {
     if (waterDone[key]) continue;
+    if (key === 'a' && !adminReal107) continue;   // v107: 内政マップ未生成なら内政側は生成時に作る
     try {
       if (!mp.getSource(id)) {
         mp.addSource(id, { type: 'geojson', data: waterData });
@@ -4964,7 +5073,7 @@ async function ensureWater() {
     } catch (e) { /* スタイル未準備なら次の描画で再試行 */ }
   }
   applyWaterVis();
-  return waterDone.m && waterDone.a;
+  return waterDone.m && (waterDone.a || !adminReal107);   // v107
 }
 { const sw = $('setWater'); if (sw) sw.addEventListener('change', () => { if (waterOn()) ensureWater(); applyWaterVis(); }); }
 
@@ -7671,7 +7780,7 @@ const fixSets = (x) => { if (!x || typeof x!== 'object') return; if (Array.isArr
 fixSets(S0);
 initGame();
 selected = S0.selected || S0.home; started = true; home = S0.home; suppressAlerts = true;
-turn = S0.turn; owner = S0.owner; funds = S0.funds; baseIncomeF = S0.baseIncomeF; initialIncome = S0.initialIncome;
+turn = S0.turn; owner = mkOwner(); Object.assign(owner, S0.owner || {}); funds = S0.funds;   // v106: 素のオブジェクトを代入するとProxyが外れ、読込後の併合でownerVerが増えず自領判定・統括範囲・忠誠度が古いまま固定される baseIncomeF = S0.baseIncomeF; initialIncome = S0.initialIncome;
 inv = S0.inv; eff = S0.eff; weapons = S0.weapons; capitals = S0.capitals || {};
 railTowns = new Set(S0.railTowns || []); alloc = S0.alloc || {}; factories = S0.factories || []; wstock = S0.wstock || {}; fLost = S0.fLost || 0;
 try { fseq = S0.fseq || 0;} catch (e) {}
@@ -7724,10 +7833,31 @@ function idb66() { return new Promise((res, rej) => { const rq = indexedDB.open(
 async function idbSet66(key, val) { const db = await idb66(); return new Promise((res, rej) => { const tx = db.transaction('saves', 'readwrite'); tx.objectStore('saves').put(val, key); tx.oncomplete = res; tx.onerror = () => rej(tx.error);});}
 async function idbGet66(key) { const db = await idb66(); return new Promise((res, rej) => { const rq = db.transaction('saves').objectStore('saves').get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error);});}
 async function saveGame66(slot, silent) { try { await idbSet66(slot, saveData67()); if (!silent) toast(slot === 'auto'? 'オートセーブしました': `スロット${slot.slice(-1)}に保存しました`);} catch (e) { if (!silent) toast('保存に失敗しました');}}
-async function loadGame66(slot) { try { const j = await idbGet66(slot); if (!j) { toast('セーブデータがありません'); return;} loadObj66(typeof j === 'string' ? j : JSON.stringify(j)); hideDlg();} catch (e) { toast('読込に失敗しました');}}
+async function loadGame66(slot) { try { let j = await idbGet66(slot); if (!j && slot === 'auto') j = await idbGet66('auto_prev'); if (!j) { toast('セーブデータがありません'); return;} loadObj66(typeof j === 'string' ? j : JSON.stringify(j)); hideDlg();} catch (e) { toast('読込に失敗しました');}}   // v107: オートは前世代へフォールバック
+/* v107: オートセーブ間引き。毎ターンの全状態コピー+書き込みが自動進行の高速回転で滞留し、
+   メモリを押し上げていた。書き込み中は最新だけに集約し、自動進行中は4ターンに1回にする。
+   2世代保持(auto_prev←auto)で書き込み中クラッシュでも前世代から再開できる。 */
+let autoSaveBusy107 = false, autoSavePending107 = false, autoSaveLastTurn107 = -999;
+async function writeAuto107() {
+  const prev = await idbGet66('auto').catch(() => null);
+  if (prev) await idbSet66('auto_prev', prev);
+  await idbSet66('auto', saveData67());
+}
+function requestAutoSave107(force) {
+  if (!started || (typeof simMode !== 'undefined' && simMode)) return;
+  if (!force && timer && turn - autoSaveLastTurn107 < 4) { autoSavePending107 = true; return; }   // 自動進行中は間引く
+  if (autoSaveBusy107) { autoSavePending107 = true; return; }   // 書き込み中は最新だけに集約
+  autoSaveBusy107 = true; autoSavePending107 = false; autoSaveLastTurn107 = turn;
+  writeAuto107().catch(() => {}).finally(() => {
+    autoSaveBusy107 = false;
+    if (autoSavePending107) requestAutoSave107(false);
+  });
+}
+window.addEventListener('pagehide', () => { try { requestAutoSave107(true); } catch (e) {} });   // v107: 離脱時の最終セーブ
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { requestAutoSave107(true); } catch (e) {} } });
 function openSave66() {
 const btn = (label, act, v) => `<button class="sm" data-act66="${act}"${v!== undefined? ` data-v="${v}"`: ''}>${label}</button>`;
-showDlg('', '進行状況の保存と読み込み。オートセーブは毎ターン自動で行われます。',
+showDlg('', '進行状況の保存と読み込み。オートセーブは自動で行われます(自動進行中は数ターンごと・2世代保持)。',
 `<div class="row"><span>手動保存</span><span>${btn('スロット1', 'saveslot', 'slot1')} ${btn('スロット2', 'saveslot', 'slot2')} ${btn('スロット3', 'saveslot', 'slot3')}</span></div>` +
 `<div class="row"><span>読み込み</span><span>${btn('オート', 'loadslot', 'auto')} ${btn('スロット1', 'loadslot', 'slot1')} ${btn('スロット2', 'loadslot', 'slot2')} ${btn('スロット3', 'loadslot', 'slot3')}</span></div>` +
 `<div class="row"><span>ファイル</span><span>${btn('エクスポート', 'export')} <label class="sm" style="cursor:pointer">インポート<input type="file" id="import66" accept=".json" style="display:none"></label></span></div>` +
@@ -7748,7 +7878,7 @@ const n = back(sabCool66) + back(intelCool66);
 if (n > 0 && typeof intelIdle!== 'undefined' && intelIdle!== null) intelIdle += n;
 } catch (e) {}
 try { drawWide66(); if (orgOpen66) drawOrgLines66();} catch (e) {}
-try { if (started &&!(typeof simMode!== 'undefined' && simMode)) saveGame66('auto', true);} catch (e) {}
+try { requestAutoSave107(false); } catch (e) {}   // v107: 間引き付きオートセーブ
 }
 
 /* ---------- イベント(委譲リスナー) ---------- */
@@ -7969,7 +8099,7 @@ updateArmyMarkers = function () {
     p.id = 'savePanel69';
     p.hidden = true;
     p.innerHTML = `<div class="set-box"><h2>💾 保存</h2>
-      <p class="sub">進行状況の保存と読み込み。オートセーブは毎ターン自動で行われます。<span id="saveInfo69"></span></p>
+      <p class="sub">進行状況の保存と読み込み。オートセーブは自動で行われます(自動進行中は数ターンごと・2世代保持)。<span id="saveInfo69"></span></p>
       <div class="sv-row69"><span>手動保存</span><span>${btn('スロット1', 'saveslot', 'slot1')} ${btn('スロット2', 'saveslot', 'slot2')} ${btn('スロット3', 'saveslot', 'slot3')}</span></div>
       <div class="sv-row69"><span>読み込み</span><span>${btn('オート', 'loadslot', 'auto')} ${btn('スロット1', 'loadslot', 'slot1')} ${btn('スロット2', 'loadslot', 'slot2')} ${btn('スロット3', 'loadslot', 'slot3')}</span></div>
       <div class="sv-row69"><span>ファイル</span><span>${btn('エクスポート', 'export')} <label class="sm" style="cursor:pointer">インポート<input type="file" id="import69" accept=".json" style="display:none"></label></span></div>
@@ -9462,7 +9592,7 @@ fullReset96 = function () { const r = _fr97(); try { resetFog97();} catch (e) {}
 
 /* ---------- 設定のデフォルト (自分のデフォルトを保存できる方式) ---------- */
 const MYDEF_KEY97 = 'myDefaults97';
-const FACTORY97 = { pace: false, ui: 'pc', inv: 'v', sim: { dl: true, routes: true, armies: true}, n10: false, muni: false, water: true, landuse: false, terrain: true, noalert: false, spd: '1', logf: { p: true, e: true, n: true}};
+const FACTORY97 = { pace: false, ui: 'pc', inv: 'v', sim: { dl: true, routes: true, armies: true}, n10: false, muni: false, water: true, landuse: false, terrain: !IS_IOS107, noalert: false, spd: '1', logf: { p: true, e: true, n: true}};
 function captureSettings97() {
 const c = (id) => { const el = document.getElementById(id); return el?!!el.checked: undefined;};
 const lf = {}; document.querySelectorAll('[data-lf]').forEach((el) => { lf[el.dataset.lf] =!!el.checked;});
@@ -9988,6 +10118,31 @@ window.delegIntelHook103 = (fac, code) => {
   if (!e) return 0;
   return [20, 40, 60, 80, 100].filter((t) => (e.prog || 0) >= t).length;
 };
+// 対戦中、人間勢力の表示名はプレイヤー名にする (fnameの本拠自治体名で本拠がバレないように)。
+// build_mp.js が fname 定義の先頭でこのフックを参照する。引数は閲覧者視点の勢力キー。
+window.mpFacLabel = (f) => {
+  if (!MP.active || !MP.players || !MP.players.length) return null;
+  const canon = MP.spectator ? f : (typeof mp2CanonFac === 'function' ? mp2CanonFac(f) : f);
+  const pl = MP.players.find((x) => x.fac && x.fac === canon);
+  return pl ? pl.name : null;
+};
+// 対戦エラーの画面表示 (ポーリングで連発しないよう間引く)。無言で握り潰さないための共通口。
+function mpReportError(msg) {
+  console.warn('[mp]', msg);
+  const now = Date.now();
+  if (now - (MP._errAt || 0) < 30000) return;
+  MP._errAt = now;
+  try { mpError(msg); } catch (e) {}
+}
+// 取得した命令一覧を適用する。送信直後の一時命令 (tmp) は、サーバー側に
+// 同じ命令が現れるまで残す (取得タイミングで命令が消えて見えるのを防ぐ)。
+function mpApplyMyOrders(recOrders) {
+  const fetched = (recOrders || []).filter((o) => o.pid === MP.me && !o.applied && !o.cancelled && !MP2_PLAN_KINDS.has(o.kind));
+  const key = (o) => o.kind + '|' + JSON.stringify(o.payload || {});
+  const fetchedKeys = new Set(fetched.map(key));
+  const tmp = (MP._myOrders || []).filter((o) => String(o.oid).startsWith('tmp') && !fetchedKeys.has(key(o)));
+  MP._myOrders = [...fetched, ...tmp];
+}
 window.mpDelegPending103 = (branchId) => {
   if (!MP.active || MP.phase !== 'playing') return null;
   const o = [...(MP._myOrders || [])].reverse().find((x) => x.kind === 'deleg' && x.payload && x.payload.branchId === branchId);
@@ -10123,14 +10278,18 @@ class SupaTransport {
     return {
       code: r.code, passHash: r.pass_hash, hostId: r.host_id, phase: r.phase, seq: r.seq,
       state: r.state, meta: r.meta || {}, createdAt: r.created_at,
-      players: (players || []).map((p) => ({ id: p.player_id, name: p.name, fac: p.fac, home: p.home, ready: p.ready, connected: p.connected, left: p.left_game, lastSeen: p.last_seen })),
+      // mp_room_players に role 列が無いため観戦者は推定する: 勢力なし+開始後、または
+      // ロビーで本拠未選択のまま ready=true (通常プレイヤーはロビーで ready にならない) は観戦者。
+      players: (players || []).map((p) => ({ id: p.player_id, name: p.name, fac: p.fac, home: p.home, ready: p.ready, connected: p.connected, left: p.left_game, lastSeen: p.last_seen, role: (!p.fac && (r.phase !== 'lobby' || (!p.home && p.ready))) ? 'spectator' : undefined })),
       orders: (orders || []).map((o) => ({ oid: o.id, pid: o.player_id, kind: o.kind, payload: o.payload, applied: false })),
     };
   }
   async storeRoom(rec) {
     this._lastSeq = rec.seq; this._stateCache = rec.state;
     // seqガード: 古い世代の書き込み (ゲストの準備完了等) が部屋主の新しい状態を上書きしない
-    await this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&seq=lte.' + (rec.seq || 0), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ host_id: rec.hostId, phase: rec.phase, seq: rec.seq, state: rec.state, meta: rec.meta || {}, updated_at: new Date().toISOString() }) });
+    const roomBody = { host_id: rec.hostId, phase: rec.phase, seq: rec.seq, state: rec.state, updated_at: new Date().toISOString() };
+    if (rec._metaDirty) roomBody.meta = rec.meta || {};   // metaを触っていない書き込み (準備完了等) で新しいmetaを古い内容で上書きしない
+    await this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&seq=lte.' + (rec.seq || 0), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(roomBody) });
     if (rec._playersDirty && rec.players && rec.players.some((p) => p._dirty)) {
       await this.rest('mp_room_players?on_conflict=room_code,player_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rec.players.filter((p) => p._dirty).map((p) => ({ room_code: this.code, player_id: p.id, name: p.name, fac: p.fac || null, home: p.home || null, ready: !!p.ready, connected: !!p.connected, left_game: !!p.left, last_seen: p.lastSeen || Date.now() }))) });
     }
@@ -10147,7 +10306,7 @@ class SupaTransport {
     }
     rec._playersDirty = true; await this.storeRoom(rec); return true;
   }
-  async updateRoom(fn) { const rec = await this.fetchRoom(); if (!rec) return null; if (fn(rec) === false) return rec; await this.storeRoom(rec); return rec; }
+  async updateRoom(fn) { const rec = await this.fetchRoom(); if (!rec) return null; const metaBefore = JSON.stringify(rec.meta || {}); if (fn(rec) === false) return rec; if (JSON.stringify(rec.meta || {}) !== metaBefore) rec._metaDirty = true; await this.storeRoom(rec); return rec; }
   async addOrder(o) { await this.rest('mp_orders', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ room_code: this.code, player_id: o.pid, kind: o.kind, payload: o.payload }) }); this.wake(); }
   wake() { try { this.chan && this.chan.send({ type: 'broadcast', event: 'sync', payload: {} }); } catch (e) {} }
   close() { try { this.chan && MP.supa && MP.supa.removeChannel(this.chan); } catch (e) {} }
@@ -10263,7 +10422,7 @@ mpCss.textContent = `
 .mp-player>*{min-width:0;overflow-wrap:anywhere}
 .mp-player .tag{color:#e8b93a;font-size:12px}
 .mp-code{font-size:26px;font-weight:900;letter-spacing:3px;color:#f2d27a}
-#mpBar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:300;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:rgba(13,18,24,.95);border:1px solid #c79a2e;border-radius:12px;padding:7px 12px;max-width:calc(100vw - 16px);box-sizing:border-box;color:#e3e6e9;font-size:13px;box-shadow:0 8px 26px rgba(0,0,0,.55)}
+#mpBar{position:fixed;top:54px;left:calc((100vw - var(--side-w,340px))/2);transform:translateX(-50%);z-index:300;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:rgba(13,18,24,.95);border:1px solid #c79a2e;border-radius:12px;padding:7px 12px;max-width:calc(100vw - var(--side-w,340px) - 16px);box-sizing:border-box;color:#e3e6e9;font-size:13px;box-shadow:0 8px 26px rgba(0,0,0,.55)}
 #mpBar[hidden]{display:none}
 #mpReadyBtn{min-height:44px;padding:8px 20px;border-radius:9px;border:1px solid #6d4f0c;background:linear-gradient(180deg,#f2d27a,#c79a2e);color:#1b1304;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation}
 #mpReadyBtn.on{background:linear-gradient(180deg,#7fd08a,#3f9e57);border-color:#256b3a;color:#07150b}
@@ -10413,14 +10572,14 @@ mpCss.textContent = `
   .mp-player{font-size:13px;padding:8px}
   .mp-code{font-size:23px;letter-spacing:2px}
   .mp-cand{font-size:14px;padding:11px 10px;min-height:44px;box-sizing:border-box}
-  #mpBar{top:auto;bottom:calc(var(--mp-sheet) + 8px);left:8px;right:8px;transform:none;max-width:none;padding:7px 8px;font-size:12px;gap:6px}
+  #mpBar,body.mp-on #mpBar{top:auto;bottom:calc(var(--mp-sheet) + 8px);left:8px;right:8px;transform:none;max-width:none;padding:7px 8px;font-size:12px;gap:6px}
   #mpBar .mp-sm{display:none}
   body.mp-bar-open #mpBar .mp-sm{display:block}
   #mpBarToggle{display:block;flex:1 1 30%;min-height:44px;padding:6px 8px;border-radius:8px;border:1px solid #3a4552;background:#1d2631;color:#e3e6e9;font-size:12.5px;cursor:pointer;touch-action:manipulation}
   #mpReadyBtn{flex:1 1 52%;order:-1;min-height:44px;font-size:15px;padding:7px 8px}
   #mpBar .mp-sm{flex:1 1 21%;min-height:40px;padding:6px 4px;font-size:12px}
   .mp-chip{padding:4px 8px;font-size:12px}
-  #mpError{width:auto !important;left:8px !important;right:8px;top:calc(8px + env(safe-area-inset-top)) !important;transform:none !important;max-width:none !important;font-size:13px !important;padding:10px 12px !important;max-height:42dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box}
+  #mpError{width:auto !important;left:8px !important;right:8px;top:calc(48px + env(safe-area-inset-top)) !important;transform:none !important;max-width:none !important;font-size:13px !important;padding:10px 12px !important;max-height:42dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box}
 }
 /* 小さい画面 (高さ700px以下) */
 @media (max-width:720px) and (max-height:700px){
@@ -10450,7 +10609,7 @@ mpCss.textContent = `
   .dlg-btns button{min-height:42px;font-size:13.5px}
   #warningModal{padding:8px;box-sizing:border-box}
   #warningModal .modal-box{width:min(460px,100%);max-height:calc(100dvh - 16px);overflow-y:auto;padding:14px;box-sizing:border-box;overflow-wrap:anywhere}
-  #mpError{width:auto !important;left:8px !important;right:8px;top:8px !important;transform:none !important;max-width:none !important;font-size:13px !important;padding:10px 12px !important;max-height:46dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box}
+  #mpError{width:auto !important;left:8px !important;right:8px;top:48px !important;transform:none !important;max-width:none !important;font-size:13px !important;padding:10px 12px !important;max-height:46dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box}
   #toast{max-width:calc(100vw - 24px);box-sizing:border-box;font-size:13px;overflow-wrap:anywhere;z-index:400}
   #mpBar{font-size:12px;gap:6px;padding:6px 8px}
   #mpReadyBtn{min-height:42px;font-size:14px;padding:6px 14px}
@@ -10499,7 +10658,7 @@ function mpError(msg) {
   let el = $id('mpError');
   if (!el) {
     el = document.createElement('div'); el.id = 'mpError';
-    el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:500;width:max-content;max-width:calc(100vw - 24px);max-height:60dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box;background:#4a1f1c;color:#ffd9d4;border:1px solid #a34a42;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.6;box-shadow:0 10px 30px rgba(0,0,0,.6);cursor:pointer';
+    el.style.cssText = 'position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:500;width:max-content;max-width:calc(100vw - 24px);max-height:60dvh;overflow-y:auto;overflow-wrap:anywhere;box-sizing:border-box;background:#4a1f1c;color:#ffd9d4;border:1px solid #a34a42;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.6;box-shadow:0 10px 30px rgba(0,0,0,.6);cursor:pointer';
     el.title = 'クリックで閉じる';
     el.onclick = () => { el.hidden = true; };
     document.body.appendChild(el);
@@ -10510,6 +10669,14 @@ function mpError(msg) {
   try { if (String(msg).length < 80) toast(msg); } catch (e) {} // 長いエラーはバナーのみ (トースト重複で画面を塞がない)
 }
 function mpHidePanel() { mpPanel.hidden = true; }
+// 部屋のペース設定 (meta.pace: 'slow'|'fast')。既存部屋 (設定なし) は null = 部屋主の設定で開始。
+function mpRoomPace(rec) { const p = rec && rec.meta && rec.meta.pace; return (p === 'slow' || p === 'fast') ? p : null; }
+function mpPaceLabel(rec) {
+  const p = mpRoomPace(rec);
+  if (p === 'slow') return 'ゆっくり進む（長期戦）';
+  if (p === 'fast') return '素早く終わる（標準）';
+  return '部屋主の設定（開始時に決定）';
+}
 
 function mpOpenMenu() {
   const cfg = mpCfg();
@@ -10521,6 +10688,8 @@ function mpOpenMenu() {
     <h3>部屋を作る</h3>
     <input type="text" id="mpCreatePass" maxlength="32" placeholder="合言葉（任意・空でも可）">
     <div class="row"><span>制限ターン</span><select id="mpTurnLimit"><option value="0">制限なし</option>${Array.from({length:49},(_,i)=>100+i*50).map((v)=>`<option value="${v}">${v}ターン</option>`).join('')}</select></div>
+    <div class="row"><span>展開の速さ</span><select id="mpPace"><option value="fast" ${typeof paceSlow76 !== 'undefined' && paceSlow76 ? '' : 'selected'}>素早く終わる（標準）</option><option value="slow" ${typeof paceSlow76 !== 'undefined' && paceSlow76 ? 'selected' : ''}>ゆっくり進む（長期戦）</option></select></div>
+    <p class="sub">展開の速さは部屋の設定として保存され、ロビーで全員に表示されます。開始後は変更できません。</p>
     <div class="mp-row"><button class="mp-btn" id="mpCreateBtn">部屋を作成</button></div>
     <h3>部屋に入る</h3>
     <input type="text" id="mpJoinCode" maxlength="6" placeholder="ルームコード（6文字）" style="text-transform:uppercase">
@@ -10559,7 +10728,7 @@ function mpOpenMenu() {
       mpError('接続テスト失敗: ' + e.message);
     }
   };
-  $id('mpCreateBtn').onclick = () => mpCreate($id('mpCreatePass').value, +($id('mpTurnLimit')||{}).value || 0).catch((e) => mpError('部屋を作成できませんでした: ' + (e && e.message || e)));
+  $id('mpCreateBtn').onclick = () => mpCreate($id('mpCreatePass').value, +($id('mpTurnLimit')||{}).value || 0, ($id('mpPace')||{}).value).catch((e) => mpError('部屋を作成できませんでした: ' + (e && e.message || e)));
   $id('mpJoinBtn').onclick = () => mpJoin($id('mpJoinCode').value.trim().toUpperCase(), $id('mpJoinPass').value, false).catch((e) => mpError('入室できませんでした: ' + (e && e.message || e)));
   $id('mpSpecBtn').onclick = () => mpJoin($id('mpJoinCode').value.trim().toUpperCase(), $id('mpJoinPass').value, true).catch((e) => mpError('観戦入室できませんでした: ' + (e && e.message || e)));
 }
@@ -10567,15 +10736,15 @@ function mpSaveName() {
   const n = ($id('mpName') && $id('mpName').value.trim()) || mpMyName() || 'プレイヤー';
   localStorage.setItem('mpName', n); return n;
 }
-async function mpCreate(pass, turnLimit) {
+async function mpCreate(pass, turnLimit, pace) {
   const name = mpSaveName();
   for (let tries = 0; tries < 8; tries++) {
     const code = genCode();
     const pid = mpPid();
     const rec = {
-      code, passHash: await hashPass(code, pass), hostId: pid, phase: 'lobby', seq: 0, state: null, meta: { turnLimit: turnLimit || 0, turnStartedAt: null },
+      code, passHash: await hashPass(code, pass), hostId: pid, phase: 'lobby', seq: 0, state: null, meta: { turnLimit: turnLimit || 0, pace: pace === 'slow' ? 'slow' : 'fast', turnStartedAt: null },
       players: [{ id: pid, name, fac: null, home: null, ready: false, connected: true, left: false, lastSeen: Date.now(), _v: Date.now(), _dirty: true }],
-      orders: [], nextOrderId: 1, createdAt: Date.now(),
+      orders: [], nextOrderId: 1, createdAt: Date.now(), _metaDirty: true,
     };
     MP.transport = mpTransportFor(code);
     let created = false;
@@ -10642,19 +10811,19 @@ function mpMe(rec) { return rec.players.find((p) => p.id === MP.me); }
 function mpTouch(p) { if (p) { p._v = Date.now(); p._dirty = true; } }
 function mpRenderLobby(rec, force) {
   MP.players = rec.players; MP.phase = rec.phase;
-  const sig = rec.code + '|' + rec.players.map((p) => [p.id, p.name, p.home, p.connected, p.left].join(':')).join('|');
+  const sig = rec.code + '|' + ((rec.meta && rec.meta.turnLimit) || 0) + '|' + (mpRoomPace(rec) || '') + '|' + rec.players.map((p) => [p.id, p.name, p.home, p.connected, p.left].join(':')).join('|');
   if (!force && MP._lobbySig === sig && !mpPanel.hidden) return;
   MP._lobbySig = sig;
   const me = mpMe(rec);
   const rows = rec.players.filter((p) => !p.left && p.role !== 'spectator').map((p) =>
-    `<div class="mp-player"><span>${p.name}${p.id === rec.hostId ? ' <span class="tag">部屋主</span>' : ''}${p.id === MP.me ? ' <span class="tag">あなた</span>' : ''}</span><span>${mpHomeLabel(p)}${p.connected ? '' : '（切断中）'}</span></div>`).join('');
+    `<div class="mp-player"><span>${p.name}${p.id === rec.hostId ? ' <span class="tag">部屋主</span>' : ''}${p.id === MP.me ? ' <span class="tag">あなた</span>' : ''}</span><span>${p.id === MP.me ? mpHomeLabel(p) : (p.home === MP_HOME_RANDOM ? 'ランダム（開始まで秘密）' : p.home ? '選択済み（秘密）' : '本拠未選択')}${p.connected ? '' : '（切断中）'}</span></div>`).join('');
   const allHome = rec.players.filter((p) => !p.left && p.role !== 'spectator').every((p) => p.home);
   const enough = rec.players.filter((p) => !p.left && p.role !== 'spectator').length >= 2;
   mpShowPanel(`
     <h2>ロビー</h2>
     <p class="sub">ルームコード</p><div class="mp-code">${rec.code}</div>
     <p class="sub">このコード（と合言葉）を相手に伝えてください。${mpIsSupa() ? 'Supabase接続中。' : 'モック接続中（同一PCの別ウィンドウで同じコードを入力）。'}</p>
-    <p class="sub">制限ターン: ${(rec.meta && rec.meta.turnLimit) ? rec.meta.turnLimit + 'ターン' : '制限なし'}（到達で結果発表）。6時間以上準備完了しないプレイヤーは自動パスになります。</p>
+    <p class="sub">制限ターン: ${(rec.meta && rec.meta.turnLimit) ? rec.meta.turnLimit + 'ターン' : '制限なし'}（到達で結果発表）。展開の速さ: <b>${mpPaceLabel(rec)}</b>。6時間以上準備完了しないプレイヤーは自動パスになります。</p>
     <h3>プレイヤー（${rec.players.filter((p) => !p.left && p.role !== 'spectator').length}/8）</h3>${rows}
     ${rec.players.filter((p) => !p.left && p.role === 'spectator').length ? '<p class="sub">観戦: ' + rec.players.filter((p) => !p.left && p.role === 'spectator').map((p) => p.name).join('、') + '</p>' : ''}
     <h3>本拠自治体を選ぶ</h3>
@@ -10714,8 +10883,13 @@ async function mpStartGame() {
   // 勢力キー割当: 部屋主=P、他は参加順に H2..H8 (計算上の都合であり権限差ではない)
   let n = 1;
   ps.forEach((p) => { p.fac = p.id === rec.hostId ? 'P' : 'H' + (++n); p.ready = false; mpTouch(p); });
-  MP.humans = new Set(ps.map((p) => p.fac));
+  MP.humans = new Set(ps.map((p) => p.fac)); MP.players = rec.players;
   const me = mpMe(rec); MP.myFac = me.fac; MP.myHome = me.home;
+  // ペースは部屋設定を優先して適用 (部屋主のローカル設定より優先。ローカル設定自体は書き換えない)。
+  // 既存部屋 (設定なし) は従来通り部屋主の設定で開始し、確定したペースをmetaへ補完する。
+  const roomPace = mpRoomPace(rec);
+  if (roomPace) { try { setPace76(roomPace === 'slow', false); } catch (e) {} }
+  else rec.meta = Object.assign({}, rec.meta, { pace: (typeof paceSlow76 !== 'undefined' && paceSlow76) ? 'slow' : 'fast' });
   // 正規状態を構築
   try { fullReset96(); } catch (e) { initGame(); }
   simMode = false;
@@ -10771,7 +10945,7 @@ function mpShowEnded() {
 function mpSnapshotString(rec) {
   const obj = {
     mp: 1, turn, seq: rec.seq,
-    players: rec.players.map((p) => ({ id: p.id, name: p.name, fac: p.fac, home: p.home })),
+    players: rec.players.map((p) => ({ id: p.id, name: p.name, fac: p.fac, home: p.home, role: p.role || null })),
     save: buildSave66(),
     extra: { townUsed, npcInv: (typeof npcInv !== 'undefined' ? npcInv : {}), logs: (typeof logs !== 'undefined' ? logs.slice(-120) : []), mp2: MP2 },
   };
@@ -10792,7 +10966,8 @@ async function mpPersist(rec) {
       if (fresh.meta.turnStartedAt && (!rec.meta.turnStartedAt || fresh.meta.turnStartedAt > rec.meta.turnStartedAt)) rec.meta.turnStartedAt = fresh.meta.turnStartedAt;
     }
   } catch (e) {}
-  try { mp2SyncHost(); } catch (e) {}
+  try { mp2SyncHost(); } catch (e) { mpReportError('状態の同期でエラー: ' + (e && e.message || e)); }
+  rec._metaDirty = true;
   rec.seq = (rec.seq || 0) + 1;
   rec.state = mpSnapshotString(rec);
   MP.lastSeq = rec.seq; MP.lastHash = mpStateHash();
@@ -10801,6 +10976,7 @@ async function mpPersist(rec) {
 }
 function mpLoadSnapshot(rec) {
   const snap = JSON.parse(rec.state);
+  MP.players = rec.players;
   const me = mpMe(rec);
   MP.spectator = !!(me && me.role === 'spectator');
   MP.myFac = MP.spectator ? null : me.fac; MP.myHome = me.home;
@@ -10812,7 +10988,13 @@ function mpLoadSnapshot(rec) {
   const save = remapSaveForViewer(snap.save, MP.spectator ? 'P' : me.fac);
   const _toast = toast;
   toast = (m) => { if (!/セーブデータ/.test(m)) _toast(m); };
+  // 部屋のペースはゲーム中だけ適用し、自分のローカル設定 (次回部屋作成の既定値) は書き換えない
+  let _localPace = null; try { _localPace = localStorage.getItem('paceMode76'); } catch (e) {}
   try { loadObj66(JSON.stringify(save)); } finally { toast = _toast; }
+  try {
+    if (_localPace === null) localStorage.removeItem('paceMode76'); else localStorage.setItem('paceMode76', _localPace);
+    if (snap.save && snap.save.paceSlow76 !== undefined) setPace76(!!snap.save.paceSlow76, false);
+  } catch (e) {}
   // 視点の付け替え
   home = MP.spectator ? (snap.save.home || me.home) : me.home; selected = prevSel && names[prevSel] ? prevSel : home;
   initialIncome = incomeOf(PLAYER);
@@ -10870,10 +11052,13 @@ function mpRenderBar(rec) {
   if ($id('mpEndBtn2')) $id('mpEndBtn2').onclick = mpEndGame;
 }
 async function mpToggleReady() {
-  const rec = await MP.transport.updateRoom((r) => {
+  let rec;
+  try {
+    rec = await MP.transport.updateRoom((r) => {
     const me = mpMe(r); if (!me) return false;
-    me.ready = !me.ready; me.lastSeen = Date.now(); mpTouch(me); r._playersDirty = true;
-  });
+      me.ready = !me.ready; me.lastSeen = Date.now(); mpTouch(me); r._playersDirty = true;
+    });
+  } catch (e) { mpError('準備完了の送信に失敗しました: ' + (e && e.message || e)); return; }
   if (!rec) return;
   mpRenderBar(rec);
   if (MP.isHost) mpReconcile();
@@ -10924,7 +11109,7 @@ function mpApplyOrder(rec, player, o) {
       if (fq === PLAYER) rel[fac] = '敵対';
       else if (fac === PLAYER) rel[fq] = '敵対';
       else npcWars.add([fac, fq].sort().join('|'));
-      note(`${player.name}（${fname(fac)}）が${fname(fq)}に宣戦布告`, fq === PLAYER ? 'e' : 'n');
+      note(`${player.name}が${fname(fq)}に宣戦布告`, fq === PLAYER ? 'e' : 'n');
       return true;
     }
     if (o.kind === 'deleg') {
@@ -10938,7 +11123,7 @@ function mpApplyOrder(rec, player, o) {
       if (!a || a.fac !== fac) return false;
       disbandArmyB(a); return true;
     }
-  } catch (e) { return false; }
+  } catch (e) { o._err = (e && e.message) || String(e); console.warn('[mp] order error', o.kind, o._err); return false; }
   return false;
 }
 
@@ -10952,11 +11137,12 @@ async function mpReconcile(force) {
   if (MP.busy && Date.now() - (MP.busySince || 0) < 12000) return;
   MP.busy = true; MP.busySince = Date.now();
   try {
+    const _fetchAt = Date.now();
     MP._dbg = 'fetch ' + Date.now(); const rec = await MP.transport.fetchRoom(); MP._dbg = 'fetched ' + Date.now();
     if (!rec) return;
     MP.players = rec.players;
     const me = mpMe(rec);
-    if (me && Date.now() - (me.lastSeen || 0) > 20000) { me.lastSeen = Date.now(); me.connected = true; rec._playersDirty = true; await MP.transport.storeRoom(rec); }
+    if (me && Date.now() - (me.lastSeen || 0) > 20000) { me.lastSeen = Date.now(); me.connected = true; mpTouch(me); rec._playersDirty = true; await MP.transport.storeRoom(rec); }
     if (rec.phase === 'ended') { if (!MP.ended) { if (rec.meta && rec.meta.results) mpShowResults(rec.meta.results, rec.meta.endReason); else mpShowEnded(); } return; }
     if (rec.phase === 'lobby') { if (MP.phase !== 'playing' && (!mpPanel.hidden || force)) mpRenderLobby(rec); return; }
     if (rec.phase === 'playing') {
@@ -10969,7 +11155,11 @@ async function mpReconcile(force) {
       MP.humans = new Set(rec.players.filter((p) => p.fac).map((p) => p.fac));
       if (me && me.fac) { MP.myFac = me.fac; MP.myHome = me.home; }
       MP.myReady = !!(me && me.ready);
-      MP._myOrders = (rec.orders || []).filter((o) => o.pid === MP.me && !o.applied && !o.cancelled && !MP2_PLAN_KINDS.has(o.kind));
+      // 古い取得結果が新しい命令一覧を上書きしない (送信直後の命令が消えて見える競合対策)
+      if (_fetchAt >= (MP._ordersAt || 0)) {
+        MP._ordersAt = _fetchAt;
+        mpApplyMyOrders(rec.orders);
+      }
       mp2DrawPlanRoutes();
       if (MP.isHost) {
         let dirty = false;
@@ -10991,7 +11181,7 @@ async function mpReconcile(force) {
           MP.advancing = true; MP._resolving = true;
           try { mp2ResolveOrders(rec); nextTurn(); } finally { MP.advancing = false; MP._resolving = false; }
           if (turn > t0) {
-            try { mp2TurnHook(rec); } catch (e) { console.warn('[mp2] turn hook', e && e.message); }
+            try { mp2TurnHook(rec); } catch (e) { mpReportError('ターン処理の一部でエラーが発生しました: ' + (e && e.message || e)); }
             ps.forEach((p) => { p.ready = false; p.autoPassed = false; mpTouch(p); });
             rec._playersDirty = true; dirty = true;
             rec.meta = Object.assign({}, rec.meta, { turnStartedAt: Date.now() });
@@ -11005,15 +11195,18 @@ async function mpReconcile(force) {
         }
         if (dirty) { MP._dbg = 'persist ' + Date.now(); await mpPersist(rec); MP._dbg = 'persisted ' + Date.now(); return; }
         // 部屋主自身の操作も同期する (状態が変わっていたら保存)
-        const h = mpStateHash();
-        if (started && h !== MP.lastHash) { await mpPersist(rec); return; }
+        if (started && Date.now() - (MP._hashAt || 0) > 4500) {
+          MP._hashAt = Date.now();
+          const h = mpStateHash();
+          if (h !== MP.lastHash) { await mpPersist(rec); return; }
+        }
         mpRenderBar(rec);
       } else {
         if (rec.state && (rec.seq !== MP.lastSeq || force)) { mpLoadSnapshot(rec); mpHidePanel(); }
         mpRenderBar(rec);
       }
     }
-  } catch (e) { console.warn('[mp] reconcile error', e && e.message); }
+  } catch (e) { mpReportError('対戦の同期でエラーが発生しました: ' + (e && e.message || e)); }
   finally { MP.busy = false; }
 }
 
@@ -11185,7 +11378,7 @@ function mp2NewFac(fac, homeCode) {
   };
 }
 function mp2Init(rec) {
-  MP2 = { v: 2, turnLimit: (rec.meta && rec.meta.turnLimit) || 0, perFac: {}, proposals: [], trades: [], listings: [], seq: 1, results: null, endReason: null };
+  MP2 = { v: 2, turnLimit: (rec.meta && rec.meta.turnLimit) || 0, pace: mpRoomPace(rec) || ((typeof paceSlow76 !== 'undefined' && paceSlow76) ? 'slow' : 'fast'), perFac: {}, proposals: [], trades: [], listings: [], seq: 1, results: null, endReason: null };
   rec.players.filter((p) => p.fac).forEach((p) => { MP2.perFac[p.fac] = mp2NewFac(p.fac, p.home); });
 }
 function mp2SyncHost() {
@@ -11224,25 +11417,21 @@ async function mp2Submit(kind, payload) {
   if (MP.spectator) { toast('観戦中は操作できません'); return; }
   if (MP.myReady) { toast('準備完了を取消してから命令を変更してください'); return; }
   payload = Object.assign({}, payload, { _turn: turn, _at: Date.now() });
-  if (MP.isHost) {
-    const rec = await MP.transport.updateRoom((r) => {
-      r.orders = r.orders || [];
-      r.orders.push({ oid: mpGenOid(), pid: MP.me, kind, payload, applied: false });
-    });
-    if (rec) {
-      const mine = (rec.orders || []).filter((o) => o.pid === MP.me && !o.applied && !o.cancelled);
-      MP._myOrders = mine;
-    }
-    mp2DrawPlanRoutes();
-    toast(MP2_PLAN_KINDS.has(kind) ? '提案を送りました（実行は一斉解決時）' : '命令を受け付けました（全員準備完了で一斉解決）');
-    mpReconcile(true);
-  } else {
-    MP._myOrders = [...(MP._myOrders || []), { oid: 'tmp' + Date.now() + Math.random(), kind, payload }];
-    mp2DrawPlanRoutes();
+  const tmp = { oid: 'tmp' + Date.now() + Math.random(), kind, payload };
+  if (!MP2_PLAN_KINDS.has(kind)) { MP._myOrders = [...(MP._myOrders || []), tmp]; mp2DrawPlanRoutes(); }
+  try {
+    // 部屋主もゲストも同じ経路で送る。Supabaseでは mp_orders へのINSERTが必須で、
+    // 部屋レコードへのローカル追記だけでは保存されず命令が消える (旧バグ)。
     await mpSendOrder(kind, payload);
-    await mp2SyncMyOrders();
-    toast(MP2_PLAN_KINDS.has(kind) ? '提案を送りました（実行は一斉解決時）' : '命令を受け付けました（全員準備完了で一斉解決）');
+  } catch (e) {
+    MP._myOrders = (MP._myOrders || []).filter((o) => o !== tmp);
+    mp2DrawPlanRoutes();
+    mpError('命令の送信に失敗しました: ' + (e && e.message || e));
+    return;
   }
+  await mp2SyncMyOrders();
+  toast(MP2_PLAN_KINDS.has(kind) ? '提案を送りました（実行は一斉解決時）' : '命令を受け付けました（全員準備完了で一斉解決）');
+  if (MP.isHost) mpReconcile(true);
 }
 function mp2InvCost(s, it, l) {
   const N0 = (typeof NBASE !== 'undefined' && NBASE[it.k] !== undefined) ? NBASE[it.k] : 0.5;
@@ -11432,7 +11621,7 @@ function mp2ApplyOrder2(rec, player, o) {
       tr.status = o.kind === 'tradeAccept' ? 'accepted' : 'rejected';
       return true;
     }
-  } catch (e) { console.warn('[mp2] order error', o.kind, e && e.message); return false; }
+  } catch (e) { o._err = (e && e.message) || String(e); console.warn('[mp2] order error', o.kind, o._err); return false; }
   return null;
 }
 function mp2TurnHook(rec) {
@@ -11533,7 +11722,7 @@ function mp2CheckElimination(rec) {
     if (p.fac === 'P') { factories = []; intelTeams = []; }
     delete capitals[p.fac];
     ownerVer++;
-    note(`${p.name}（${names[p.home]}）の本拠が陥落し、脱落した。全領地は没収された`, 'e');
+    note(`${p.name}の本拠が陥落し、脱落した。全領地は没収された`, 'e');
   });
 }
 function mp2Score(rec) {
@@ -11650,7 +11839,7 @@ function mpOpenTrade() {
   const k = (typeof curAgri !== 'undefined' && curAgri) || 'rice';
   mpShowPanel(`<h2>プレイヤー間売買の提案</h2>
     <p class="sub">自分の在庫から相手プレイヤーへ売る提案です。相手が計画フェーズ中に受諾すると、全員準備完了時の一斉解決で在庫と資金が移転します（輸送路が必要・輸送費は買い手負担）。受諾が間に合わなければ不成立です。</p>
-    <div class="row"><span>相手</span><select id="mpTradeTo">${others.map((p) => `<option value="${p.fac}">${p.name}（${names[p.home]}）</option>`).join('')}</select></div>
+    <div class="row"><span>相手</span><select id="mpTradeTo">${others.map((p) => `<option value="${p.fac}">${p.name}</option>`).join('')}</select></div>
     <div class="row"><span>品目</span><select id="mpTradeK">${Object.keys(COMMODS).map((kk) => `<option value="${kk}"${kk === k ? ' selected' : ''}>${COMMODS[kk].name}（在庫${fmt(Math.round(AGRI[kk].stock[MP.myFac] || 0))}t・市場${AGRI[kk].price}万円/t）</option>`).join('')}</select></div>
     <div class="row"><span>数量(t)</span><input type="number" id="mpTradeQty" value="1000" min="1" style="width:110px"></div>
     <div class="row"><span>価格(万円/t)</span><input type="number" id="mpTradePrice" value="${AGRI[k].price}" min="0" style="width:110px"></div>
@@ -11667,7 +11856,7 @@ async function mp2TransferRequest() {
   const others = rec.players.filter((p) => p.fac && p.id !== MP.me && !p.left);
   if (!others.length) { toast('交代できる相手がいません'); return; }
   mpShowPanel(`<h2>部屋主の交代</h2><p class="sub">交代先のプレイヤーが了承すると、進行役（計算担当）が移ります。権限は開始・終了のみで、交代しても有利不利はありません。</p>
-    ${others.map((p) => `<div class="mp-player"><span>${p.name}（${names[p.home]}）</span><button class="mp-sm" data-mp2transfer="${p.id}" style="min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid #3a4552;background:#1d2631;color:#e3e6e9;cursor:pointer">交代を提案</button></div>`).join('')}
+    ${others.map((p) => `<div class="mp-player"><span>${p.name}</span><button class="mp-sm" data-mp2transfer="${p.id}" style="min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid #3a4552;background:#1d2631;color:#e3e6e9;cursor:pointer">交代を提案</button></div>`).join('')}
     <div class="mp-row"><button class="mp-btn sub" id="mpTrClose">閉じる</button></div>`);
   $id('mpTrClose').onclick = mpHidePanel;
   document.querySelectorAll('[data-mp2transfer]').forEach((b) => b.onclick = async () => {
@@ -11707,6 +11896,18 @@ async function mp2BecomeHost(rec) {
     (MP2.trades || []).forEach((x) => { x.from = swapFacRef(x.from); x.to = swapFacRef(x.to); });
     (MP2.listings || []).forEach((x) => { x.fac = swapFacRef(x.fac); });
   }
+  // 未解決命令のペイロード内の勢力参照も付け替える (付け替えないと交代後に別勢力宛てになる)
+  try {
+    const fresh = await MP.transport.fetchRoom();
+    if (fresh && fresh.orders) {
+      rec.orders = fresh.orders;
+      rec.orders.forEach((o) => {
+        const pl = o.payload || {};
+        ['to', 'seller', 'buyer'].forEach((k) => { if (pl[k]) pl[k] = swapFacRef(pl[k]); });
+      });
+    }
+  } catch (e) { mpReportError('部屋主交代時の命令付け替えでエラー: ' + (e && e.message || e)); }
+  MP.players = rec.players;
   rec.meta = Object.assign({}, rec.meta, { transfer: null });
   rec._playersDirty = true;
   await mpPersist(rec);
@@ -11744,7 +11945,6 @@ function mp2OrderLabel(o) {
 function mp2InvalidReason(player, o) {
   const fac = player.fac, pl = o.payload || {}, s = MP2 && MP2.perFac[fac];
   if (MP2 && s && s.eliminated) return '脱落しているため実行できません';
-  if (pl._turn !== undefined && pl._turn !== turn) return '対象ターンが過ぎています';
   if (o.kind === 'buy' && s) {
     const it = INV.find((x) => x.k === pl.k);
     if (it) {
@@ -11827,7 +12027,7 @@ function mp2ResolveOrders(rec) {
     if (!player || !player.fac) return;
     const reason = mp2InvalidReason(player, o);
     const ok = mpApplyOrder(rec, player, o);
-    (results[player.id] = results[player.id] || []).push({ kind: o.kind, label: mp2OrderLabel(o), ok: !!ok, reason: ok ? '' : reason });
+    (results[player.id] = results[player.id] || []).push({ kind: o.kind, label: mp2OrderLabel(o), ok: !!ok, reason: ok ? '' : (o._err ? 'エラー: ' + o._err : reason) });
   });
   if (!execPactDone) mp2ExecAccepted(rec, results);
   if (!execTradeDone) mp2ExecTrades(rec, results);
@@ -11862,13 +12062,18 @@ function mp2DrawPlanRoutes() {
 }
 async function mp2SyncMyOrders() {
   try {
+    const fetchAt = Date.now();
     const rec = await MP.transport.fetchRoom();
-    if (rec) MP._myOrders = (rec.orders || []).filter((o) => o.pid === MP.me && !o.applied && !o.cancelled && !MP2_PLAN_KINDS.has(o.kind));
-  } catch (e) {}
+    if (rec && fetchAt >= (MP._ordersAt || 0)) {
+      MP._ordersAt = fetchAt;
+      mpApplyMyOrders(rec.orders);
+    }
+  } catch (e) { mpReportError('自分の命令の取得に失敗しました: ' + (e && e.message || e)); }
   mp2DrawPlanRoutes();
 }
 async function mp2CancelOrder(oid) {
   if (MP.myReady) { toast('準備完了を取消してから命令を変更してください'); return; }
+  if (String(oid).startsWith('tmp')) { toast('命令を送信中です。少し待ってから取消してください'); return; }
   MP._myOrders = (MP._myOrders || []).filter((o) => String(o.oid) !== String(oid));
   mp2DrawPlanRoutes();
   await MP.transport.updateRoom((rec) => {
