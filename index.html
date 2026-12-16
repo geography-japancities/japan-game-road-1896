@@ -436,8 +436,8 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
     <p class="ss-sub">全国1,896自治体の統一を目指す戦略シミュレーション</p>
     <button class="ss-btn main" id="btnPlay" type="button">プレイモード</button>
     <button class="ss-btn" id="btnSim" type="button">シミュレーションモード（観戦）</button>
-    <button class="ss-btn sub" id="btnHowto" type="button">チュートリアル</button>
     <a class="ss-btn" href="japan_game_multiplayer_v2.html" style="text-decoration:none;box-sizing:border-box;">ネット対戦モード（最大8人）</a>
+    <button class="ss-btn sub" id="btnHowto" type="button">チュートリアル</button>
     <p class="ss-credit">道路・行政区域・土地利用データ出典：国土数値情報（国土交通省）<br>地図表示：MapLibre GL（フォント：MapLibre demo tiles）</p>
   </div>
 </div>
@@ -471,6 +471,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
     <div class="set-note">観戦モードでオフにすると、そのぶん描画処理が軽くなります</div>
     <div class="set-note">市町村道は細目・目立ちにくい色で表示します（初回はデータ読込に少し時間がかかります）。道路表示は内政マップにも反映されます</div>
     <label><input type="checkbox" id="setLandUse"> 用途地域を表示（内政マップ・国土数値情報）</label>
+    <label><input type="checkbox" id="setRail109" checked> 鉄道路線・駅を表示（内政マップ）</label>
     <label><input type="checkbox" id="setTerrain3d" checked> 地形を表示（陰影＋3D・誇張3.5倍。地図を傾けると立体的に見えます）</label>
     <div class="set-legend" id="landUseLegend" hidden><span><i style="background:#a8d08d"></i>第一種低層住居専用地域</span><span><i style="background:#c5e0a8"></i>第二種低層住居専用地域</span><span><i style="background:#7fb069"></i>第一種中高層住居専用地域</span><span><i style="background:#95c98a"></i>第二種中高層住居専用地域</span><span><i style="background:#f2e394"></i>第一種住居地域</span><span><i style="background:#eed97a"></i>第二種住居地域</span><span><i style="background:#e4c65b"></i>準住居地域</span><span><i style="background:#f2a65a"></i>近隣商業地域</span><span><i style="background:#d96c4f"></i>商業地域</span><span><i style="background:#b08968"></i>準工業地域</span><span><i style="background:#8d99ae"></i>工業地域</span><span><i style="background:#6d7f94"></i>工業専用地域</span></div>
     <h3>警告</h3>
@@ -752,6 +753,7 @@ function updateAdminStates() {
     adminMap.addLayer({ id: 'admin-ranges-line', type: 'line', source: 'admin-ranges', paint: { 'line-color': ['get', 'col'], 'line-width': 2.8, 'line-opacity': 1 } });
   } else adminMap.getSource('admin-ranges').setData({ type: 'FeatureCollection', features: feats });
   ensureBranchLayer(adminMap, 'abranches');
+  try { if (typeof railDraw109 === 'function') railDraw109(); } catch (e) {}   // v109: 鉄道路線・駅
   try {   // v36: 工場のマーク(「工」入りアイコン。衝突判定で重ならないようにし、役場が同座標の町村は少しずらす)
     const ffeats = [];   // v65: 工場は1棟ずつ、工業用地の広さに応じた範囲へ実際に配置したように散らす(小さい用地では役場周辺にまばら)
     const byTown65 = {}; factories.forEach((f) => { (byTown65[f.code] = byTown65[f.code] || []).push(f); });
@@ -1442,7 +1444,7 @@ function initGame() {
   clearInterval(timer); timer = null;
   OCC_TURNS = cfg.occTurns ?? 2; DECLARE_CHANCE = cfg.declareChance ?? 0.012; fsCache = {}; adminFsCache = {};   // v34: 占領は2ターン
   owner = mkOwner(); ops = []; npcOps = []; jobs = []; rel = {}; target = null; troops = 0; started = false; turn = 0; news = ''; pendingDeploy = null;
-  npcWars = new Set(); occ = {}; countryOf = {}; if (typeof agriReset === 'function') agriReset(); usedCountries = new Set(); pacts = []; aid = []; encT = null; encSel = new Set(); pendingEnc = null; dead = 0; injured = 0; busy = false; battleQ = []; battleCur = null; former = {}; stats = { won: 0, fought: 0, maxTerr: 1 }; over = false; hideDlg(); funds = {}; initialIncome = 0; inv = {}; eff = {}; weapons = 0; home = null; capitals = {}; railTowns = new Set(); alloc = {}; factories = []; wstock = {}; fLost = 0; lastFl = null; setExtra(null); trust = {}; pactSel = PLAYER; logs = []; alerts = []; cur = null; prevView = null; cenCache = {}; $('alert').hidden = true;
+  npcWars = new Set(); occ = {}; countryOf = {}; if (typeof agriReset === 'function') agriReset(); usedCountries = new Set(); pacts = []; aid = []; encT = null; encSel = new Set(); pendingEnc = null; dead = 0; injured = 0; busy = false; battleQ = []; battleCur = null; former = {}; stats = { won: 0, fought: 0, maxTerr: 1 }; over = false; hideDlg(); funds = {}; initialIncome = 0; inv = {}; eff = {}; weapons = 0; home = null; capitals = {}; railTowns = new Set(); try { railLinks109 = []; railExtTowns109 = new Set(); } catch (e) {} alloc = {}; factories = []; wstock = {}; fLost = 0; lastFl = null; setExtra(null); trust = {}; pactSel = PLAYER; logs = []; alerts = []; cur = null; prevView = null; cenCache = {}; $('alert').hidden = true;
   geo.features.forEach((f) => { owner[f.properties.__code] = (cfg.blocs && cfg.blocs[f.properties.__code]) || f.properties.__code; });   // 連合国があればその勢力、なければ町村ごとに独立  // 全町村が独立
   // 各勢力の中央市圏を開始時点の combat_pool 最大自治体として固定
   Object.keys(ownerIndex()).forEach((f) => {
@@ -1826,7 +1828,7 @@ function renderLog() {
   el.scrollTop = el.scrollHeight;
 }
 
-function raiseAlert(f, nm, x = {}) { alerts.push({ f, nm, kind: 'war', text: `【警告】${nm}より宣戦布告を受理した。敵軍の侵攻は時間の問題である。直ちに防衛態勢を整えよ。`, ...x }); if (!cur) showAlert(); }
+function raiseAlert(f, nm, x = {}) { if ((x.kind || 'war') === 'war' && ((cur && cur.f === f && (cur.kind || 'war') === 'war') || alerts.some((a) => a.f === f && (a.kind || 'war') === 'war') || (typeof snoozed78 !== 'undefined' && snoozed78.some((a) => a.f === f)))) return; alerts.push({ f, nm, kind: 'war', text: `【警告】${nm}より宣戦布告を受理した。敵軍の侵攻は時間の問題である。直ちに防衛態勢を整えよ。`, ...x }); if (!cur) showAlert(); }
 function showAlert() {
   if (suppressAlerts) { alerts = []; cur = null; $('alert').hidden = true; return; }   // v15: 設定で警告を出さない場合はログのみ
   cur = alerts.shift();
@@ -2210,7 +2212,8 @@ const INV = [
   { k: 'heal', n: '負傷兵回復速度上昇', max: 25, need: [['med', 1]], col: 2, d: '負傷兵の回復速度(最大2倍)' },
   { k: 'ret', n: '軍隊帰還速度上昇', max: 25, need: [['med', 1]], col: 2, d: '敗北・解散した軍隊の帰還速度(最大2倍)' },
   { k: 'field', n: '臨時医療施設', max: 1, need: [['med', 1]], col: 2, d: '出兵中も負傷兵を治療でき、回復した兵士は戦闘に復帰する' },
-  { k: 'rail', n: '鉄道網', max: 1, need: [['mrch', 4]], col: 3, d: '歳入が通過市町村1つにつき+2%。解放後、財政タブで設置' },
+  { k: 'rail', n: '鉄道網', max: 1, need: [['mrch', 4]], col: 3, d: '歳入が通過市町村1つにつき+2%。初期は本拠に隣接する自領町村のみ設置でき、内政マップに路線が表示される。解放後、財政タブで設置' },
+  { k: 'railExt', n: '鉄道拡張(駅の追加)', max: 999, need: [['rail', 1]], col: 3, fixed: 50000, d: '500億円ごとに1駅分の設置権。既存の駅・本拠に隣接する自領町村へ1駅ずつ伸ばせる(飛び地不可)。駅は市街地付近の道路上に自動設置され、接続は道路と地形に沿う。通過市町村1つにつき歳入+2%' },
   { k: 'tank', n: '戦車', max: 1, need: [['edu', 10], ['wpn', 10]], col: 3, d: '工場で戦車を生産。兵士200人=戦車1台として勝率を計算' },
   { k: 'air', n: '航空産業', max: 1, need: [['tank', 1]], col: 3, d: '工場で航空機を生産。兵士1500人=航空機1機として勝率を計算' },
   { k: 'intel', n: '諜報部門設置', max: 1, need: [], col: 4, d: '諜報の拠点。諜報部隊の運用を開放する前提(諜報システムの基盤)' },
@@ -2219,7 +2222,7 @@ const INV = [
   { k: 'stealth', n: '隠密行動', max: 15, need: [['intel', 1]], col: 4, d: '隠密行動の能力を高め、敵に察知されにくくする(諜報システムの基盤)' }
 ];
 // 価格 = 初期値N + 初期収入×(250+150(l-1)+40(l-1)^2)%。Lv1は初期収入の約2.5ターン分+固定費
-INV.forEach((it) => { const N0 = NBASE[it.k] ?? 0.5; it.cost = (l) => N0 + initialIncome * (250 + 150 * (l - 1) + 40 * (l - 1) * (l - 1)) / 100; });   // v34: 初期固定のまま、レベルによる値上がりを急にした(二次項)
+INV.forEach((it) => { const N0 = NBASE[it.k] ?? 0.5; it.cost = it.fixed ? () => it.fixed : (l) => N0 + initialIncome * (250 + 150 * (l - 1) + 40 * (l - 1) * (l - 1)) / 100; });   // v109: fixed=固定価格(鉄道拡張500億円/駅)   // v34: 初期固定のまま、レベルによる値上がりを急にした(二次項)
 function buy(k) {
   const it = INV.find((x) => x.k === k), lv = invEffLv(k), c = invPrice(it, lv + 1);
   if (lv >= it.max || !invNeedsOk(it) || (k === 'ship' && !hasCoast()) || (funds[PLAYER] || 0) < c) return;
@@ -2778,10 +2781,11 @@ function stepWar() {
     if (T && ps.length >= 2 && !pacts.some((p) => p.type === 'enc' && p.t === T)) {
       const side = [I, ...ps];
       pacts.push({ type: 'enc', t: T, m: side, end: turn + 15 }); invalidatePaths();
+      const newlyWar94 = side.some((f) => T === PLAYER ? rel[f] !== '敵対' : !npcWars.has([f, T].sort().join('|')));
       side.forEach((f) => { if (T === PLAYER) rel[f] = '敵対'; else npcWars.add([f, T].sort().join('|')); });
       note(`${side.map(fname).join('・')}が対${fname(T)}協定を締結`, T === PLAYER ? 'e' : 'n');
       if (T === PLAYER && turnReport) turnReport.wars.push({ fac: I, name: fname(I), power: power(I) });
-      if (T === PLAYER) raiseAlert(I, fname(I), { decl: makeDeclaration(I, 'enc'), text: `${side.map(fname).join('・')}が対自勢力協定(包囲網)を締結し、宣戦を布告した。敵軍の包囲侵攻に備えよ。` });
+      if (T === PLAYER && newlyWar94) raiseAlert(I, fname(I), { decl: makeDeclaration(I, 'enc'), text: `${side.map(fname).join('・')}が対自勢力協定(包囲網)を締結し、宣戦を布告した。敵軍の包囲侵攻に備えよ。` });
     }
   }
   pacts.filter((p) => p.type === 'enc' && p.t !== PLAYER).forEach((p) => p.m.forEach((f) => {   // 包囲網に加わるNPCは目標へ軍を送る
@@ -4201,7 +4205,7 @@ document.addEventListener('click', (e) => {
   if (act === 'target') { select(v); return; }
   if (act === 'hold') { closeAlert(false); return; }
   if (act === 'buy') { buy(v); return; }
-  if (act === 'rail') { if (owner[v] !== PLAYER || !(N[home] || []).includes(v)) return; railTowns.add(v); note(`${names[v]}に鉄道網を設置(歳入+2%)`, 'p'); renderGame(); return; }
+  if (act === 'rail') { if (typeof railPlace109 === 'function') railPlace109(v, b.dataset.ext === '1'); return; }   // v109: 鉄道拡張
   if (act === 'fintab') { finTab = v; if (mapMode === 'investment') { setExtra('inv'); } else { setExtra(v === 'inv' && $('tab-fin').open ? 'inv' : xmode === 'inv' ? (wmOpen ? 'war' : null) : xmode); } renderFin(); return; }
   if (act === 'prepare') { closeAlert(true); return; }
   if (act === 'pact') { proposePact($('pactF').value, +$('pactT').value, $('pactK').value); refreshColors(); renderGame(); return; }
@@ -7761,7 +7765,7 @@ el.innerHTML += h;
 /* ---------- 保存システム(IndexedDB + JSON入出力) ---------- */
 function buildSave66() {
 const obj = { v: 66, started, selected, turn, owner, funds, baseIncomeF, initialIncome, inv, eff, weapons, home, capitals,
-railTowns: [...railTowns], alloc, factories, wstock, fLost, fseq: typeof fseq!== 'undefined'? fseq: 0, ops, npcOps, jobs: typeof jobs!== 'undefined'? jobs: [], rel, injured, dead, battleQ, battleCur, former, stats, over,
+railTowns: [...railTowns], railLinks109: (typeof railLinks109 !== 'undefined' ? railLinks109 : []), railExtTowns109: (typeof railExtTowns109 !== 'undefined' ? [...railExtTowns109] : []), alloc, factories, wstock, fLost, fseq: typeof fseq!== 'undefined'? fseq: 0, ops, npcOps, jobs: typeof jobs!== 'undefined'? jobs: [], rel, injured, dead, battleQ, battleCur, former, stats, over,
 npcWars: [...npcWars], occ, countryOf, usedCountries: [...usedCountries], pacts, aid, encT, encSel: [...encSel], pendingEnc,
 branches, armiesB, mergePlans, disbandingB, branchSeq, armyBSeq, mergeSeq, defLines, lineSeq, defaultMode, battleHistory, trust, target, troops, pendingDeploy,
 deleg103: branches.filter((b) => b.deleg).map((b) => b.id), logs105: logs.slice(-200),   // v103: 委任設定
@@ -7782,7 +7786,7 @@ initGame();
 selected = S0.selected || S0.home; started = true; home = S0.home; suppressAlerts = true;
 turn = S0.turn; owner = mkOwner(); Object.assign(owner, S0.owner || {}); funds = S0.funds;   // v106: 素のオブジェクトを代入するとProxyが外れ、読込後の併合でownerVerが増えず自領判定・統括範囲・忠誠度が古いまま固定される baseIncomeF = S0.baseIncomeF; initialIncome = S0.initialIncome;
 inv = S0.inv; eff = S0.eff; weapons = S0.weapons; capitals = S0.capitals || {};
-railTowns = new Set(S0.railTowns || []); alloc = S0.alloc || {}; factories = S0.factories || []; wstock = S0.wstock || {}; fLost = S0.fLost || 0;
+railTowns = new Set(S0.railTowns || []); try { railLinks109 = Array.isArray(S0.railLinks109) ? S0.railLinks109 : [...railTowns].map((c) => ({ a: S0.home, b: c })); railExtTowns109 = new Set(S0.railExtTowns109 || [...railTowns].filter((c) => !(N[S0.home] || []).includes(c))); } catch (e) {} alloc = S0.alloc || {};   // v109: 旧セーブは本拠からの接続として復元 factories = S0.factories || []; wstock = S0.wstock || {}; fLost = S0.fLost || 0;
 try { fseq = S0.fseq || 0;} catch (e) {}
 ops = S0.ops || []; npcOps = S0.npcOps || []; try { jobs = S0.jobs || [];} catch (e) {}
 rel = S0.rel || {}; injured = S0.injured || 0; dead = S0.dead || 0;
@@ -8733,7 +8737,7 @@ npcBranchAI = function (f) {
 const _invPrice76 = invPrice;
 invPrice = function (it, nx) {
   let c = _invPrice76(it, nx);
-  if (paceSlow76) {
+  if (paceSlow76 && it.k !== 'railExt') {   // v109: 鉄道拡張はゆっくりでも500億円固定
     const mx = Math.max(2, it.max || 1);
     const lv = Math.min(Math.max(1, nx), mx);
     c = Math.ceil(c * Math.pow(8, (lv - 1) / (mx - 1)));
@@ -10065,6 +10069,164 @@ var rz105 = null;
 window.addEventListener('resize', function () { clearTimeout(rz105); rz105 = setTimeout(init105, 150);});
 })();
 </script>
+
+<script>
+/* ================= v109: 鉄道拡張システム =================
+   初期の鉄道網投資では本拠に隣接する自領町村のみ設置できる (従来通り)。
+   追加投資「鉄道拡張」は500億円ごとに1駅分の設置権で、既存駅・本拠に隣接する
+   自領町村へ1駅ずつ伸ばす。駅位置は市役所(市街地の中心)付近の道路上に自動決定し、
+   路線は道路経路(army_routes)に沿わせる。接続先(親駅)は標高総変化
+   (fatigue_terrain.ascent)と山岳度(mount)が小さいものを選び、候補一覧も
+   可住地面積・山岳度・標高変化で順位付けする。収入は通過市町村1つにつき+2%で
+   初期駅・拡張駅とも同じ枠 (二重取りなし)。 */
+let railLinks109 = [];            // [{a:親駅/本拠, b:駅}]
+let railExtTowns109 = new Set();  // 拡張投資で設置した駅 (設置権の消費数)
+let railPtCache109 = {};
+const RAIL_EXT_COST109 = 50000;   // 百万円 = 500億円
+
+function railMount109(c) { try { const v = fatTerrain.mount[c]; return v === undefined ? 0.3 : v; } catch (e) { return 0.3; } }
+function railAscent109(a, b) { try { return fatAscentOf(a, b) || 0; } catch (e) { return 0; } }
+function railNet109() { return [home, ...railTowns].filter(Boolean); }
+// 接続先候補: 既存駅・本拠のうち対象町村に隣接するもの。標高変化+山岳度が小さい順
+function railParent109(code, net, homeCode) {
+  const cand = (net || railNet109()).filter((p) => p !== code && ((N[code] || []).includes(p) || (N[p] || []).includes(code)));
+  if (!cand.length) return null;
+  cand.sort((x, y) => (railAscent109(x, code) + railMount109(code) * 800) - (railAscent109(y, code) + railMount109(code) * 800));
+  return { p: cand[0], ascent: railAscent109(cand[0], code) };
+}
+// 駅の候補町村 (ext=false: 本拠隣接のみ / ext=true: 既存網に隣接・本拠隣接は初期分で無料なので除く)
+function railCand109(ext) {
+  if (!started || !home) return [];
+  const net = railNet109();
+  const cs = mine().filter((c) => c !== home && !railTowns.has(c)).filter((c) => {
+    const adjHome = (N[home] || []).includes(c);
+    if (!ext) return adjHome;
+    return !adjHome && !!railParent109(c, net, home);
+  });
+  return cs.map((c) => {
+    const par = ext ? railParent109(c, net, home) : { p: home, ascent: railAscent109(home, c) };
+    const hab = (typeof habArea94 === 'function') ? habArea94(c) : 0;
+    const mount = railMount109(c);
+    // 順位付け: 可住地が広く、市街地らしく、山岳度と標高変化が小さいほど上位
+    const score = Math.log10(hab + 1) * 2 + Math.log10((taxM(c) || 0) + 1) - mount * 2.5 - par.ascent / 1500;
+    return { c, parent: par.p, ascent: par.ascent, hab, mount, score };
+  }).sort((a, b) => b.score - a.score);
+}
+// 駅位置: 市役所(市街地)付近で、道路経路(army_routes)の上に吸着させる
+function railStationPt109(code) {
+  const key = code + '|' + (armyRoutesStatic ? 'R' : '-');
+  if (railPtCache109[key]) return railPtCache109[key];
+  const office = (officeCoords && officeCoords[code]) || null;
+  const base = office || cen(code);
+  let pt = base, snapped = false, snapKm = null;
+  if (armyRoutesStatic && base) {
+    let best = null, bestD = Infinity;
+    (N[code] || []).forEach((n) => {
+      const rt = armyRoutesStatic[code + '|' + n] || armyRoutesStatic[n + '|' + code];
+      if (!rt) return;
+      for (let i = 0; i < rt.length; i++) {
+        const d = dist(base, rt[i]);
+        if (d < bestD) { bestD = d; best = rt[i]; }
+      }
+    });
+    if (best && bestD <= 2.5) { pt = best; snapped = true; snapKm = bestD; }   // 市街地から2.5km以内の道路上
+  }
+  const out = { pt, office: !!office, snapped, snapKm };
+  if (armyRoutesStatic) railPtCache109[key] = out;
+  return out;
+}
+// 路線形状: 道路経路に沿わせる (無ければ駅同士を直線で結ぶ)
+function railLineCoords109(a, b) {
+  if (armyRoutesStatic) {
+    let rt = armyRoutesStatic[a + '|' + b];
+    if (!rt && armyRoutesStatic[b + '|' + a]) rt = [...armyRoutesStatic[b + '|' + a]].reverse();
+    if (rt && rt.length >= 2) {
+      const stride = Math.max(1, Math.ceil(rt.length / 160));
+      const out = rt.filter((_, i) => i % stride === 0);
+      if (out[out.length - 1] !== rt[rt.length - 1]) out.push(rt[rt.length - 1]);
+      return out;
+    }
+  }
+  return [railStationPt109(a).pt, railStationPt109(b).pt];
+}
+function railPlace109(code, ext) {
+  if (!eff.rail) { toast('鉄道網が未解放です'); return false; }
+  if (owner[code] !== PLAYER) { toast('自領の町村にのみ設置できます'); return false; }
+  if (code === home || railTowns.has(code)) { toast('設置済みです'); return false; }
+  let parent = home;
+  if (ext) {
+    if ((eff.railExt || 0) <= railExtTowns109.size) { toast('鉄道拡張の設置権がありません。投資で「鉄道拡張」を購入してください(500億円/駅)'); return false; }
+    const par = railParent109(code);
+    if (!par) { toast('既存の駅・本拠に隣接していないため接続できません(飛び地不可)'); return false; }
+    parent = par.p;
+  } else if (!(N[home] || []).includes(code)) {
+    toast('初期の鉄道網は本拠に隣接する町村のみです。先へ伸ばすには鉄道拡張が必要です'); return false;
+  }
+  railTowns.add(code);
+  if (ext) railExtTowns109.add(code);
+  railLinks109 = railLinks109.filter((l) => l.b !== code);
+  railLinks109.push({ a: parent, b: code });
+  const st = railStationPt109(code);
+  note(`${names[code]}に駅を設置(${names[parent]}から接続・歳入+2%・可住地${Math.round((typeof habArea94 === 'function' ? habArea94(code) : 0))}km2・標高変化${Math.round(railAscent109(parent, code))}m${st.snapped ? '・駅は市街地付近の道路上' : ''})`, 'p');
+  renderGame();
+  try { updateAdminStates(); } catch (e) {}
+  return true;
+}
+// 財政タブの鉄道欄 (初期分+拡張分)
+railHtml = function () {
+  if (!eff.rail) return '';
+  const ent = eff.railExt || 0, used = railExtTowns109.size, pend = (inv.railExt || 0) - ent;
+  const row109 = (x, ext) => `<div class="row"><span>${lab(x.c)}<span class="sub"> ${names[x.parent]}から接続・可住地${Math.round(x.hab)}km2・山岳度${x.mount.toFixed(2)}・標高変化${Math.round(x.ascent)}m</span></span><button class="sm" data-act="rail" data-v="${x.c}"${ext ? ' data-ext="1"' : ''}>駅を設置</button></div>`;
+  const init = railCand109(false), extC = railCand109(true);
+  let h = `<h2>鉄道網(駅${railTowns.size}・通過市町村1つにつき歳入+2%・現在 +${railOwnedCount102() * 2}%)</h2>`;
+  h += `<p class="sub">路線と駅は内政マップに表示されます。駅は市街地(市役所)付近の道路上に自動設置され、接続は道路と地形(標高変化・山岳度)を考慮して決まります。候補は可住地面積が広く地形の緩い順です。</p>`;
+  h += `<h3>初期区間(本拠${names[home]}に隣接・設置費なし)</h3>` +
+    (init.map((x) => row109(x, false)).join('') || '<p class="sub">設置できる隣接町村がありません(自領化すると増えます)</p>');
+  h += `<h3>鉄道拡張(設置権 ${used}/${ent}駅${pend > 0 ? `・購入済み${pend}駅分は次のターンから有効` : ''})</h3>`;
+  if (ent <= used) h += `<p class="sub">設置権がありません。投資ツリーの「鉄道拡張」を500億円で購入すると1駅分伸ばせます(効果は次のターンから)。</p>`;
+  else h += extC.slice(0, 30).map((x) => row109(x, true)).join('') || '<p class="sub">既存の駅に隣接する自領町村がありません。領土を広げると候補が増えます。</p>';
+  if (railTowns.size) h += `<p class="sub">設置済み: ${[...railTowns].map((c) => names[c] + (railExtTowns109.has(c) ? '(拡張)' : '')).join('・')}</p>`;
+  return h;
+};
+// 内政マップへの路線・駅表示
+function railDraw109() {
+  if (!adminReal107 || !geo || !adminMap.getSource('admin-municipalities')) return;
+  const on = !$('setRail109') || $('setRail109').checked;
+  const nets = [{ fac: PLAYER, home, towns: [...railTowns], links: railLinks109, own: true }];
+  try { if (window.mpRailNetworks109) nets.push(...window.mpRailNetworks109()); } catch (e) {}
+  const lines = [], pts = [];
+  nets.forEach((net) => {
+    const col = net.own ? '#ffd94d' : colorOf(net.fac);
+    const links = (net.links && net.links.length) ? net.links : (net.towns || []).map((c) => ({ a: net.home, b: c }));
+    links.forEach((l) => {
+      if (!l.a || !l.b) return;
+      if (!net.own && started && typeof fogKnown === 'function' && !(fogKnown(l.a) && fogKnown(l.b))) return;   // 他勢力の路線は認知済み区間のみ
+      lines.push({ type: 'Feature', properties: { col }, geometry: { type: 'LineString', coordinates: railLineCoords109(l.a, l.b) } });
+    });
+    [net.home, ...(net.towns || [])].filter(Boolean).forEach((c) => {
+      if (!net.own && started && typeof fogKnown === 'function' && !fogKnown(c)) return;
+      pts.push({ type: 'Feature', properties: { col, home: c === net.home ? 1 : 0, name: names[c] || c }, geometry: { type: 'Point', coordinates: railStationPt109(c).pt } });
+    });
+  });
+  const fcL = { type: 'FeatureCollection', features: on ? lines : [] };
+  const fcP = { type: 'FeatureCollection', features: on ? pts : [] };
+  if (!adminMap.getSource('admin-rail')) {
+    adminMap.addSource('admin-rail', { type: 'geojson', data: fcL });
+    adminMap.addLayer({ id: 'admin-rail-case', type: 'line', source: 'admin-rail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f5f2e8', 'line-width': 4.2, 'line-opacity': 0.9 } });
+    adminMap.addLayer({ id: 'admin-rail-line', type: 'line', source: 'admin-rail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'col'], 'line-width': 2.0, 'line-opacity': 0.95 } });
+    adminMap.addSource('admin-rail-st', { type: 'geojson', data: fcP });
+    adminMap.addLayer({ id: 'admin-rail-st-pt', type: 'circle', source: 'admin-rail-st', paint: { 'circle-radius': ['case', ['==', ['get', 'home'], 1], 6, 4.2], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'col'], 'circle-stroke-width': 2.4 } });
+  } else {
+    adminMap.getSource('admin-rail').setData(fcL);
+    adminMap.getSource('admin-rail-st').setData(fcP);
+  }
+}
+try {
+  const chk109 = $('setRail109');
+  if (chk109) chk109.addEventListener('change', () => { try { railDraw109(); } catch (e) {} });
+} catch (e) {}
+</script>
+
 </body>
 </html>
 
