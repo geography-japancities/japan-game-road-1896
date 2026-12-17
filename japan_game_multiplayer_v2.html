@@ -718,7 +718,7 @@ function updateAdminMap() {
   if (!geo || !adminMap.isStyleLoaded()) return;
 
   if (adminMap.getSource('admin-municipalities')) {
-    adminMap.getSource('admin-municipalities').setData(geo);
+    adminMap.getSource('admin-municipalities').setData(geo); try { adminFsCache = {}; } catch (e) {}   // v119: 同上
   } else {
     adminMap.addSource('admin-municipalities', {
       type: 'geojson',
@@ -753,7 +753,7 @@ let adminRangeSel = null;   // v27: 統括範囲は選択中の支部・本部�
 function updateAdminStates() {
   if (!geo || !adminMap.getSource('admin-municipalities')) return;
   const elig = new Set(started ? eligibleBranchTowns(PLAYER) : []);
-  for (const c in owner) { const stA = { own: colorOf(owner[c]), elig: elig.has(c), fog: !!(started && typeof fogActive === 'function' && fogActive() && !fogKnown(c)) }, keyA = stA.own + '|' + stA.elig + '|' + stA.fog; if (adminFsCache[c] !== keyA) { adminFsCache[c] = keyA; adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, stA); } }   // v59: 内政マップでも未認知は霧   // v46: 変わった自治体だけ更新
+  for (const c in owner) { const stA = { own: colorOf(owner[c]), elig: elig.has(c), fog: !!(started && typeof fogActive === 'function' && fogActive() && !fogKnown(c)) }, keyA = owner[c] + '|' + stA.own + '|' + stA.elig + '|' + stA.fog; if (adminFsCache[c] !== keyA) { adminFsCache[c] = keyA; adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, stA); } }   // v59: 内政マップでも未認知は霧   // v46: 変わった自治体だけ更新
   // 支部ごとの指示範囲(全勢力)を重ねる
   const byCode = {}; geo.features.forEach((f) => { byCode[f.properties.__code] = f; });
   const feats = [];
@@ -1148,7 +1148,7 @@ function build() {
   makeFactionPalette();
   const ready = () => {
     if (map.getSource('m')) {
-      map.getSource('m').setData(geo);
+      map.getSource('m').setData(geo); try { fsCache = {}; } catch (e) {}   // v119: setData後は色を再送する
     } else {
       map.addSource('m', { type: 'geojson', data: geo, promoteId: '__code' });
       map.addLayer({ id: 'fill', type: 'fill', source: 'm', paint: { 'fill-color': fogFillExpr(), 'fill-opacity': 0.95 } });
@@ -1436,20 +1436,38 @@ const reachableNeighbors = (c) => [...new Set([
 const isFoe = (c) => started && owner[c] && owner[c] !== PLAYER && rel[owner[c]] === '敵対' && mine().some((m) => canReach(m, c) || (typeof polyAdjFile !== 'undefined' && polyAdjFile && (polyAdjFile[m] || []).includes(c)));   // v111: 飛び地(多角形隣接のみ)も攻撃可能地域に含める
 
 let fsCache = {};   // 直前に地図へ送った色(変わった町村だけ更新する)
+let refreshRetry119 = false;
 function refreshColors() {
   if (deferRender > 0) { pendingRender = true; return; }   // v19: 同上
-  if (typeof map !== 'undefined' && map && map.isStyleLoaded && !map.isStyleLoaded()) return;   // v112: スタイル読込前は次回描画に任せる
-  fogSweep(); updateFogLayers(); fogToTop();   // v53: 霧
-  applyFogStates(); try { updateIntelBar(); } catch (e) {}   // v54: 霧の即時反映・諜報バー
+  if (typeof map !== 'undefined' && map && map.isStyleLoaded && !map.isStyleLoaded()) {
+    // v119: スタイル読込中でも、自治体ソースがあれば色塗り自体は実行する。
+    // 従来は早期returnのみで再描画の予約が無く、読込直後に初期色のまま固定されることがあった
+    // (領地データ自体は無事なのに「領地が表示されない」状態)。
+    // レイヤー追加を伴う前段処理は下の個別tryで落ちても色塗りを止めず、idle/タイマーで再実行する。
+    pendingRender = true;
+    if (!refreshRetry119 && map.once) {
+      refreshRetry119 = true;
+      const retry119 = () => { if (!refreshRetry119) return; refreshRetry119 = false; if (pendingRender && !deferRender) { pendingRender = false; try { refreshColors(); } catch (e) {} } };
+      map.once('idle', retry119);
+      setTimeout(retry119, 1500);   // idle が来ない環境でも塗り直す (まだ読込中なら再予約される)
+    }
+    if (!map.getSource || !map.getSource('m')) return;
+  } else pendingRender = false;
+  try { fogSweep(); } catch (e) {}   // v119: 前段で例外が出ても色塗り自体は止めない
+  try { updateFogLayers(); fogToTop(); } catch (e) {}   // v53: 霧
+  try { applyFogStates(); } catch (e) {}   // v54: 霧の即時反映
+  try { updateIntelBar(); } catch (e) {}
   try { if (mapMode === 'intel') renderIntel(); } catch (e) {}
-  assignColors(); ensureOverlays(); updateOcc();
+  try { assignColors(); } catch (e) {}
+  try { ensureOverlays(); } catch (e) {}
+  try { updateOcc(); } catch (e) {}
   for (const c in owner) {
-    const st = { own: colorOf(owner[c]), foe: started && owner[c] !== PLAYER && rel[owner[c]] === '敵対' }, key = st.own + '|' + st.foe;
-    if (fsCache[c] !== key) { fsCache[c] = key; map.setFeatureState({ source: 'm', id: c }, st); }
+    const st = { own: colorOf(owner[c]), foe: started && owner[c] !== PLAYER && rel[owner[c]] === '敵対' }, key = owner[c] + '|' + st.own + '|' + st.foe;   // v120: 所有勢力が変わったら色が同じでも再送
+    if (fsCache[c] !== key) { try { map.setFeatureState({ source: 'm', id: c }, st); fsCache[c] = key; } catch (e) {} }   // v119: 失敗分は次回再送
   }
-  updateArmyMarkers();
+  try { updateArmyMarkers(); } catch (e) {}   // v119: 例外で後続の描画・読込処理を止めない
   try { updateSnowLayer(); } catch (e) {}   // v47: 積雪表示
-  if (started && waterOn() && (!waterDone.m || (!waterDone.a && adminReal107))) ensureWater();   // v107: 開始後・設定ONの時だけ読む
+  try { if (started && waterOn() && (!waterDone.m || (!waterDone.a && adminReal107))) ensureWater(); } catch (e) {}   // v107: 開始後・設定ONの時だけ読む
   try { updateStartBar(); } catch (e) {}   // v49: 選択バー
 }
 
@@ -2207,7 +2225,7 @@ let funds = {}, initialIncome = 0, inv = {}, eff = {}, weapons = 0, railTowns = 
 const taxM = (c) => { const v = Number(attrFile && attrFile[c] && attrFile[c].local_tax_thousand_yen); return Number.isFinite(v) && v > 0 ? v / 1000 : 0; };   // v114: NaN混入で収入がNaN化しない   // 年間の地方税歳入(百万円)
 const taxOf = (f) => members(f).reduce((t, c) => t + taxM(c), 0);
 const railOwnedCount102 = () => [...railTowns].filter((c) => owner[c] === PLAYER).length;   // v102 B10: 喪失した通過市町村は数えない
-const incomeOf = (f) => { const v = taxOf(f) / (TURNS_PER_YEAR) * (window.mpRailMult ? mpRailMult(f) : (f === PLAYER ? 1 + 0.02 * railOwnedCount102() : 1)); return Number.isFinite(v) ? v : 0; };   // 対戦では人間勢力別   // v114: NaNガード   // 鉄道網:自領の通過市町村1つにつき歳入+2%
+const incomeOf = (f) => { const _rm = (window.mpRailMult ? mpRailMult(f) : null); const v = taxOf(f) / (TURNS_PER_YEAR) * (_rm ?? (f === PLAYER ? 1 + 0.02 * railOwnedCount102() : 1)); return Number.isFinite(v) ? v : 0; };   // v120: 対戦フックnull時は単独計算へ (対戦HTMLで一人プレイ/退出後に収入0・NPC停止になっていた)
 const taxOk = () => !!attrFile && !!geo && geo.features.every((f) => taxM(f.properties.__code) > 0);   // 歳入データが全町村に入っているか
 function healInitialIncome116() { try { if (started && !(initialIncome > 0)) { const v = incomeOf(PLAYER); if (v > 0) initialIncome = v; } } catch (e) {} }   // v116: 投資価格基準0の自己修復
 const fmtM = (m) => (Math.abs(m) >= 100 ? fmt(+(m / 100).toFixed(1)) + '億円' : (m !== 0 && Math.abs(m) < 1 ? (Math.round(m * 10) / 10) + '百万円' : fmt(Math.round(m)) + '百万円'));   // v114: 1百万円未満は小数表示(離島5村の0百万円表示防止)   // v102 B19: 負値も億円表示
@@ -2469,7 +2487,7 @@ function applyBattle(A, B, r, c, kind) {
       if (X.side === 'player') dead += q.dead;
       const e = equip(X), airWear = (_eX ? _eX.air : eff.air) && members(fOf(Y)).length >= 8;
       let lt = 0, la = 0; const sc = Math.min(1, strength(Y) / Math.max(1, strength(X)));
-      const _tf = window.mpFailOf ? mpFailOf(_fX, 'tkt') : tankFail(), _af = window.mpFailOf ? mpFailOf(_fX, 'airT') : airFail();
+      const _tf = (window.mpFailOf ? mpFailOf(_fX, 'tkt') : null) ?? tankFail(), _af = (window.mpFailOf ? mpFailOf(_fX, 'airT') : null) ?? airFail();   // v120: null戻り値で故障率0にしない
       for (let i = 0; i < e.t; i++) if (Math.random() < _tf || Math.random() < 0.05 * sc) lt++;
       for (let i = 0; i < e.a; i++) if (Math.random() < _af || (airWear && Math.random() < 0.08 * sc)) la++;
       const _wsT = _wX || wstock; _wsT.tank = Math.max(0, (_wsT.tank || 0) - lt); _wsT.air = Math.max(0, (_wsT.air || 0) - la);
@@ -2908,9 +2926,22 @@ function updateOcc() {   // v19: 仮占領の塗りは旧仕様(占領側の色�
   });
   pairs.forEach((pair) => {
     const [a, b] = pair.split('|'), id = 'occL-' + a.replace('#', '') + '-' + b.replace('#', '');
-    if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], pair], paint: { 'fill-pattern': occImage(a, b), 'fill-opacity': 0.95 } }, 'line');
+    if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], pair], paint: { 'fill-pattern': occImage(a, b), 'fill-opacity': 0.95 } });
+    // v120: 縞は霧(fog-fill)より上に描く。従来は 'line' の下=霧の下で、霧に隠れて消えて見えた
+    try { const _ls = map.getStyle().layers.map((l) => l.id), _fi = _ls.indexOf('fog-fill'); if (_fi >= 0 && _ls[_fi + 1]) map.moveLayer(id, _ls[_fi + 1]); else map.moveLayer(id); } catch (e) {}
   });
+  // v120: 自軍が仮占領中/自領が仮占領中の町村は認知済みにして霧で隠さない
+  try { if (typeof knownSet !== 'undefined' && knownSet) Object.keys(occ).forEach((c) => { if (occ[c].by === PLAYER || owner[c] === PLAYER) knownSet.add(c); }); } catch (e) {}
   map.getSource('occ').setData({ type: 'FeatureCollection', features });
+  // v120: スタイル読込中に追加したレイヤーが描画されない環境向けに、読込完了/idleで一度だけ再描画
+  try {
+    if (map.isStyleLoaded && !map.isStyleLoaded() && !window.__occRetry120) {
+      window.__occRetry120 = true;
+      const again = () => { window.__occRetry120 = false; try { updateOcc(); refreshColors(); } catch (e) {} };
+      if (map.once) map.once('idle', again);
+      setTimeout(again, 2000);
+    }
+  } catch (e) {}
 }
 
 /* ---------- 軍隊マーカー ---------- */
@@ -3754,11 +3785,11 @@ function inViewPad(mp, pt, pad) {
 function branchFeatures() {   // pri(表示優先度)と fs(勢力規模)を持たせ、間引きに使う
   const feats = [];
   const allyFacs116 = [...new Set(pacts.filter((pp) => (pp.type === 'aid' || pp.type === 'enc') && pp.m.includes(PLAYER)).flatMap((pp) => pp.m).filter((f) => f !== PLAYER))];
-  branches.forEach((br) => { const ally = allyFacs116.includes(br.fac); const humanAlly = ally && typeof mpIsHuman === 'function' && mpIsHuman(br.fac);
+  branches.forEach((br) => { const ally = allyFacs116.includes(br.fac); const humanAlly = ally && ((typeof mpIsHuman === 'function' && mpIsHuman(br.fac)) || /^H[2-8]$/.test(br.fac));   // v120: 退出後も人間勢力の本部実位置を出さない
   if (humanAlly) return;   // v116: 人間の協定相手の本部・支部は実位置に出さない(下で重心マーカー)
   if (!ally && br.fac !== PLAYER && typeof fogActive === 'function' && fogActive() && intelStage(br.code) < 4) return;   // v59: 本部・支部位置は情報段階4で判明(協定相手は相互開示)
   const fs = members(br.fac).length; feats.push({ type: 'Feature', properties: { bid: br.id, icon: br.hq ? 'mark-hq' : 'mark-branch', col: ally ? (br.hq ? '#3ddc84' : '#2fbf71') : (br.hq ? '#f2d27a' : (br.fac === PLAYER ? '#ffd94d' : colorOf(br.fac))), label: br.hq ? (br.fac === PLAYER ? '統括本部' : fname(br.fac) + ' 統括本部') : (typeof mpIsHuman === 'function' && mpIsHuman(br.fac) && br.fac !== PLAYER ? fname(br.fac) + 'の支部' : br.name), hq: br.hq ? 1 : 0, own: br.fac === PLAYER ? 1 : 0, ally: ally ? 1 : 0, pri: ally ? 2.5 : (br.hq ? 3 : (br.fac === PLAYER ? 2 : (fs >= 8 ? 1.5 : 1))), fs }, geometry: { type: 'Point', coordinates: armyPoint(br.code) } }); });
-  allyFacs116.filter((f) => typeof mpIsHuman === 'function' && mpIsHuman(f)).forEach((f) => { const known = members(f).filter((c) => fogKnown(c)); if (!known.length) return; const cx = known.reduce((t, c) => t + cen(c)[0], 0) / known.length, cy = known.reduce((t, c) => t + cen(c)[1], 0) / known.length; feats.push({ type: 'Feature', properties: { bid: 0, allyFac: f, icon: 'mark-hq', col: '#3ddc84', label: fname(f) + ' (相互支援)', hq: 1, own: 0, ally: 1, pri: 2.5, fs: members(f).length }, geometry: { type: 'Point', coordinates: [cx, cy] } }); });   // v116: 本拠秘匿のため認知領地の重心に表示
+  allyFacs116.filter((f) => (typeof mpIsHuman === 'function' && mpIsHuman(f)) || /^H[2-8]$/.test(f)).forEach((f) => { const known = members(f).filter((c) => fogKnown(c)); if (!known.length) return; const cx = known.reduce((t, c) => t + cen(c)[0], 0) / known.length, cy = known.reduce((t, c) => t + cen(c)[1], 0) / known.length; feats.push({ type: 'Feature', properties: { bid: 0, allyFac: f, icon: 'mark-hq', col: '#3ddc84', label: fname(f) + ' (相互支援)', hq: 1, own: 0, ally: 1, pri: 2.5, fs: members(f).length }, geometry: { type: 'Point', coordinates: [cx, cy] } }); });   // v116: 本拠秘匿のため認知領地の重心に表示
   mergePlans.forEach((mp) => { if (mp.fac && mp.fac !== PLAYER && typeof fogActive === 'function' && fogActive() && intelStage(mp.code) < 4) return; feats.push({ type: 'Feature', properties: { bid: 0, icon: 'mark-merge', col: '#e8b93a', label: '合流地点', hq: 0, pri: 2, fs: 0 }, geometry: { type: 'Point', coordinates: armyPoint(mp.code) } }); });
   return feats;
 }
@@ -5996,7 +6027,7 @@ if (typeof renderArmies === 'function') renderArmies();
 return;
 }
 const capAlive = Math.max(0, pool() - dead - aboardTotal()); // 襲撃: 兵士が負傷する
-const n = Math.min(30 + Math.floor(Math.random() * 90), Math.max(0, capAlive - injured));
+const n = Math.min(30 + Math.floor(Math.random() * 90), Math.max(0, capAlive - injured), Math.floor(capAlive * 0.05));   // v119: 序盤に兵力のほとんどが負傷しないよう上限
 if (n <= 0) { intelReportAdd('領内で襲撃の兆候があったが、被害はなかった', 'warn'); return;}
 injured += n;
 const town = pick(mine());
@@ -7687,6 +7718,15 @@ function sabTargetCode66(op) {
 function branchStationed66(br) {
   return branchAvailTotal(br) + armiesB.filter((a) => a.branchId === br.id && a.state === 'standby').reduce((t, a) => t + a.troops, 0);
 }
+// v119: 襲撃の被害上限。従来は工作員×5人を無条件に殺害し、序盤に数百〜約1000人が
+// 一度に死んで詰むことがあった。被害は対象支部の駐屯兵力の10%までとし、
+// 待機軍1隊あたりの損失もその隊の30%までにして、部隊が丸ごと消えないようにする。
+function raidKills119(men, br) {
+  return Math.max(0, Math.min(men * 5, Math.floor(branchStationed66(br) * 0.10)));
+}
+function raidArmyLoss119(a, kills) {
+  return Math.max(0, Math.min(kills, Math.floor((a.troops || 0) * 0.30)));
+}
 function sabRate66(kind, t, stealthLv) {
   const st = Math.min(15, stealthLv || 0) / 15, men = t.men || sabMen66 || 50;
   const cl = (x) => Math.min(0.9, Math.max(0.1, x));
@@ -7749,11 +7789,11 @@ function sabEffect66(op) {
   if (op.kind === 'raid') {
     const br = branches.find((b) => b.id === +op.target); if (!br) { intelReportAdd('襲撃の対象支部はすでに存在しなかった', 'bad'); return; }
     const f = br.fac;
-    let kills = Math.min(men * 5, branchStationed66(br));
+    let kills = raidKills119(men, br);   // v119: 駐屯兵力の10%まで
     let done = 0;
     armiesB.filter((a) => a.branchId === br.id && a.state === 'standby').slice().forEach((a) => {
       if (kills <= 0) return;
-      const k = Math.min(kills, a.troops);
+      const k = raidArmyLoss119(a, kills);   // v119: 1隊あたり30%まで
       trimArmyAlloc66(a, k, 36); done += k; kills -= k;
       if (a.troops <= 0) safeDisband66(a);
     });
@@ -7854,10 +7894,10 @@ function npcSabResolve66(f, kind, men, stealth) {
     brs.sort((x, y) => branchStationed66(y) - branchStationed66(x));
     const br = brs[0];
     if (Math.random() < rate) {
-      let kills = Math.min(men * 5, branchStationed66(br));
+      let kills = raidKills119(men, br);   // v119: 駐屯兵力の10%まで
       armiesB.filter((a) => a.branchId === br.id && a.state === 'standby').slice().forEach((a) => {
         if (kills <= 0) return;
-        const k = Math.min(kills, a.troops);
+        const k = raidArmyLoss119(a, kills);   // v119: 1隊あたり30%まで
         trimArmyAlloc66(a, k, 36); kills -= k;
         if (a.troops <= 0) safeDisband66(a);
       });
@@ -8022,7 +8062,7 @@ npcWars: [...npcWars], occ, countryOf, usedCountries: [...usedCountries], pacts,
 branches, armiesB, mergePlans, disbandingB, branchSeq, armyBSeq, mergeSeq, defLines, lineSeq, defaultMode, battleHistory, trust, target, troops, pendingDeploy,
 deleg103: branches.filter((b) => b.deleg).map((b) => b.id), logs105: logs.slice(-200),   // v103: 委任設定
 townUsed: typeof townUsed !== 'undefined' ? townUsed : {}, npcInv: typeof npcInv !== 'undefined' ? npcInv : {}, agriInitDone: typeof agriInitDone !== 'undefined' ? agriInitDone : false,   // v102 B9/B17/B18
-knownSet: typeof knownSet!== 'undefined'? [...knownSet]: [], intelMap: typeof intelMap!== 'undefined'? intelMap: {}, intelTeams: typeof intelTeams!== 'undefined'? intelTeams: [], intelIdle: typeof intelIdle!== 'undefined'? intelIdle: null, intelReports: typeof intelReports!== 'undefined'? intelReports: [],
+knownSet: (typeof knownSet!== 'undefined' && knownSet)? [...knownSet]: [],   // v119: nullでもセーブを落とさない intelMap: typeof intelMap!== 'undefined'? intelMap: {}, intelTeams: typeof intelTeams!== 'undefined'? intelTeams: [], intelIdle: typeof intelIdle!== 'undefined'? intelIdle: null, intelReports: typeof intelReports!== 'undefined'? intelReports: [],
 espHome: typeof espHome!== 'undefined'? espHome: 0, espTarget: typeof espTarget!== 'undefined'? espTarget: null, espSub: typeof espSub!== 'undefined'? espSub: 'dispatch', espMen: typeof espMen!== 'undefined'? espMen: 50,
 npcSpy: typeof npcSpy!== 'undefined'? npcSpy: {},
 agri: null, loyalty: typeof loyalty!== 'undefined'? loyalty: {}, recDelay: typeof recDelay!== 'undefined'? recDelay: {},
@@ -8085,6 +8125,8 @@ const ls = $('loadScreen'); if (ls) ls.style.display = 'none';
 suppressAlerts = false;
 refreshColors(); buildLabels(); renderGame();
 if (typeof updateFogLayers === 'function') updateFogLayers();
+// v119: 読込直後はスタイル読込中で塗り直しが保留されることがあるため、遅延して強制再塗りする
+try { setTimeout(() => { try { fsCache = {}; adminFsCache = {}; refreshColors(); if (typeof updateAdminStates === 'function') updateAdminStates(); } catch (e) {} }, 700); } catch (e) {}
 toast(`セーブデータを読み込みました(ターン${turn})`);
 }
 function idb66() { return new Promise((res, rej) => { const rq = indexedDB.open('japanGameSave66', 1); rq.onupgradeneeded = () => { rq.result.createObjectStore('saves');}; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);});}
@@ -8228,7 +8270,7 @@ nextTurn = function () {
     deferRender--;
     if (!deferRender) {
       if (typeof logDirty !== 'undefined' && logDirty) { logDirty = false; try { renderLog(); } catch (e) {} }
-      if (pendingRender) { pendingRender = false; try { refreshColors(); renderGame(); } catch (e) {} }
+      pendingRender = false; try { refreshColors(); renderGame(); } catch (e) {}   // v120: pendingRender有無によらず占領・併合を即時反映
     }
   }
 };
@@ -8759,7 +8801,7 @@ const TUT_CHAPTERS = [
   ] },
   { name: '諜報：工作', steps: [
     { t: '工作の種類（5つ）', sel: '#tab-intel', go: () => setMapMode('intel'),
-      b: '諜報タブの<b>「妨害・錯乱」</b>から実行します。①<b>偽指令</b>：自領の近くの敵軍に偽の命令を出し、行き先を変えるか解散させる ②<b>襲撃</b>：敵の統括支部を狙い、駐留兵を減らす（投入人数×最大5人まで） ③<b>工場破壊</b>：自領外の町の工場を壊す（必要人数は<b>1haあたり10人</b>。武器工場100人・船舶300人・戦車／航空機800人が目安） ④<b>資源盗難</b>：敵の統括本部から装備を盗む（<b>小銃・手榴弾は1人で2個、大型火器は3人で1個、戦車は10人で1台</b>） ⑤<b>忠誠度低下</b>：敵の町の忠誠度を<b>最大7</b>下げる。' },
+      b: '諜報タブの<b>「妨害・錯乱」</b>から実行します。①<b>偽指令</b>：自領の近くの敵軍に偽の命令を出し、行き先を変えるか解散させる ②<b>襲撃</b>：敵の統括支部を狙い、駐留兵を減らす（投入人数×最大5人、ただし対象支部の駐屯兵力の10%まで） ③<b>工場破壊</b>：自領外の町の工場を壊す（必要人数は<b>1haあたり10人</b>。武器工場100人・船舶300人・戦車／航空機800人が目安） ④<b>資源盗難</b>：敵の統括本部から装備を盗む（<b>小銃・手榴弾は1人で2個、大型火器は3人で1個、戦車は10人で1台</b>） ⑤<b>忠誠度低下</b>：敵の町の忠誠度を<b>最大7</b>下げる。' },
     { t: '成功率の決まり方', sel: '#tab-intel', go: () => setMapMode('intel'),
       b: '成功率は工作ごとに効く要素が違います。共通して<b>隠密行動のレベルが高いほど上がります</b>。偽指令は<b>相手の本部・支部からの道のりが遠いほど</b>成功しやすい。襲撃は<b>相手の駐留兵が多いほど難しい</b>。工場破壊と忠誠度低下は<b>直線距離が遠いほど難しい</b>。資源盗難は<b>相手の製造業の働き手が少ないほど</b>盗みやすい。投入人数はどれも効きますが、効きの強さは工作ごとに「高・低」で設計されています。対象を選ぶ画面に成功率の見込みが出るので、それを見て判断してください。' },
     { t: '摘発とクールタイム', sel: '#tab-intel', go: () => setMapMode('intel'),
@@ -12687,7 +12729,7 @@ async function mpToggleReady() {
   try {
     rec = await MP.transport.updateRoom((r) => {
     const me = mpMe(r); if (!me) return false;
-      me.ready = !me.ready; me.lastSeen = Date.now(); mpTouch(me); r._playersDirty = true;
+      const _staleReady = me.ready && r.meta && r.meta.turnStartedAt && (me.lastSeen || 0) < r.meta.turnStartedAt; me.ready = _staleReady ? true : !me.ready; me.lastSeen = Date.now(); mpTouch(me); r._playersDirty = true;   // v120: 前ターンの残りreadyを押し直しで消さない
     });
   } catch (e) { mpError('準備完了の送信に失敗しました: ' + (e && e.message || e)); return; }
   if (!rec) return;
@@ -13050,6 +13092,9 @@ async function mpReconcileOnce(force) {
           ps.forEach((p) => { if (!p.ready) { p.ready = true; p.autoPassed = true; mpTouch(p); passed = true; } });
           if (passed) { rec._playersDirty = true; note('6時間経過したため、未準備のプレイヤーは自動パスになりました', 'n'); }
         }
+        // v120: ターン開始時刻より前に押された準備完了は前ターンの残りとして無効化する
+        // (遅れて届いた ready=true が解決直後に残り、勝手に次ターンが進む/ターン数がずれる経路)
+        if (rec.meta && rec.meta.turnStartedAt) ps.forEach((p) => { if (p.ready && (p.lastSeen || 0) < rec.meta.turnStartedAt) { p.ready = false; mpTouch(p); rec._playersDirty = true; dirty = true; } });
         if (ps.length && ps.every((p) => p.ready)) {
           const t0 = turn;
           const snapBefore = {};
@@ -13103,7 +13148,7 @@ async function mpReconcileOnce(force) {
         }
         mpRenderBar(rec);
       } else {
-        if (rec.state && (rec.seq !== MP.lastSeq || force)) { mpLoadSnapshot(rec); mpHidePanel(); mp2NotifyImmResults(); mp2NotifyDocs(); try { mpShowTurnResult(); } catch (e) {} }
+        if (rec.state && ((rec.seq || 0) > (MP.lastSeq || 0) || force)) { mpLoadSnapshot(rec); mpHidePanel(); mp2NotifyImmResults(); mp2NotifyDocs(); try { mpShowTurnResult(); } catch (e) {} }
         mpRenderBar(rec);
       }
     }
@@ -13970,10 +14015,10 @@ function mpResolveSab(fac, s, op) {
   if (op.kind === 'raid') {
     const br = branches.find((b) => b.id === +op.target);
     if (!br) { mpIntelReport(fac, '襲撃の対象支部はすでに存在しなかった', 'bad'); return; }
-    let kills = Math.min(men * 5, branchStationed66(br)), done = 0;
+    let kills = raidKills119(men, br), done = 0;   // v119: 駐屯兵力の10%まで
     armiesB.filter((a) => a.branchId === br.id && a.state === 'standby').slice().forEach((a) => {
       if (kills <= 0) return;
-      const k = Math.min(kills, a.troops);
+      const k = raidArmyLoss119(a, kills);   // v119: 1隊あたり30%まで
       trimArmyAlloc66(a, k, 36); done += k; kills -= k;
       if (a.troops <= 0) safeDisband66(a);
     });
@@ -14151,10 +14196,10 @@ function mp2NpcSab(fac, s) {
         if (brs.length) {
           brs.sort((x, y) => branchStationed66(y) - branchStationed66(x));
           const br = brs[0];
-          let kills = Math.min(men * 5, branchStationed66(br));
+          let kills = raidKills119(men, br);   // v119: 駐屯兵力の10%まで
           armiesB.filter((a) => a.branchId === br.id && a.state === 'standby').slice().forEach((a) => {
             if (kills <= 0) return;
-            const k = Math.min(kills, a.troops);
+            const k = raidArmyLoss119(a, kills);   // v119: 1隊あたり30%まで
             trimArmyAlloc66(a, k, 36); kills -= k;
             if (a.troops <= 0) safeDisband66(a);
           });
