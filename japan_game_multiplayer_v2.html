@@ -500,7 +500,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
   </div>
 </div>
 <div id="extra"><div id="invView"></div><div id="warView"><div id="wmap"></div><div id="warInfo"></div></div></div>
-<div id="log"><div id="logHead"><span>ログ</span><label><input type="checkbox" data-lf="p" checked>自市圏</label><label><input type="checkbox" data-lf="e" checked>敵市圏</label><label><input type="checkbox" data-lf="n" checked>中立</label></div><div id="logBody"></div></div>
+<div id="log"><div id="logHead"><span>ログ</span><button class="sm panel-toggle121" id="logToggle121" type="button" aria-expanded="true" title="ログの開閉">閉じる</button><label><input type="checkbox" data-lf="p" checked>自市圏</label><label><input type="checkbox" data-lf="e" checked>敵市圏</label><label><input type="checkbox" data-lf="n" checked>中立</label></div><div id="logBody"></div></div>
 
 <div id="dlg"><div class="dlg-box"><h2 id="dlgT"></h2><p id="dlgM"></p><div id="dlgD"></div><div class="dlg-btns" id="dlgB"></div></div></div>
 <div id="toast"></div>
@@ -522,7 +522,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
   </div>
 </div>
 <div id="total">
-  <div class="row"><b>現在の総ステータス</b><span id="turnInfo" style="color:var(--muted)"></span></div>
+  <div class="row"><b>現在の総ステータス</b><span id="turnInfo" style="color:var(--muted)"></span><button class="sm panel-toggle121" id="totalToggle121" type="button" aria-expanded="true" title="ステータスの開閉">閉じる</button></div>
   <div id="totalBody"></div>
   <div class="row" id="turnCtl" style="margin-top:6px"><button class="sm" data-act="turn">次のターン</button><button class="sm" data-act="auto" id="autoBtn">▶ 自動</button><select id="spd"><option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="20">×20</option></select></div>
 </div>
@@ -1342,11 +1342,11 @@ function buildVisualAdj() {
   });
 }
 let colorSig = '';
+let colorVer121 = -1;
 function assignColors() {
-  // v18: 所有状況が変わっていなければ再計算しない(ターン処理の高速化)
-  const sig = Object.keys(owner).map((c) => owner[c]).join(',');
-  if (sig === colorSig && Object.keys(fcol).length) return;
-  colorSig = sig;
+  // v121: ownerVerで短絡 (従来は毎回1896件をjoinして署名を作っていた)
+  if (ownerVer === colorVer121 && Object.keys(fcol).length) return;
+  colorVer121 = ownerVer;
   if (!visualAdj) buildVisualAdj();
   const fs = [...new Set(Object.values(owner))].filter((f) => f !== PLAYER), nb = {};
   fs.forEach((f) => { nb[f] = new Set(); });
@@ -1373,10 +1373,12 @@ function assignColors() {
     usage[col[f]]++;
   });
   // 稀に残る同色隣接は min-conflicts で修復する(局所解にはノイズで脱出する)
+  // v121: 競合集合を増分管理する (従来は最大1500回×全勢力走査で、序盤1895勢力では重かった)
   const badOf = (f) => [...nb[f]].filter((g) => col[g] === col[f]).length;
+  const badSet121 = new Set(fs.filter((f) => badOf(f) > 0));
   for (let it = 0; it < 1500; it++) {
-    const bad = fs.filter((f) => badOf(f) > 0);
-    if (!bad.length) break;
+    if (!badSet121.size) break;
+    const bad = [...badSet121];
     const f = bad[Math.floor(Math.random() * bad.length)];
     let bestK = col[f], bestBad = badOf(f);
     for (let k = 0; k < K; k++) {
@@ -1388,6 +1390,9 @@ function assignColors() {
     }
     if (bestK === col[f] || Math.random() < 0.12) bestK = Math.floor(Math.random() * K);   // 行き詰まったらランダムに動く
     if (bestK !== col[f]) { usage[col[f]]--; col[f] = bestK; usage[bestK]++; }
+    // v121: 本人と隣接勢力だけ競合状態を更新
+    if (badOf(f) > 0) badSet121.add(f); else badSet121.delete(f);
+    nb[f].forEach((g) => { if (badOf(g) > 0) badSet121.add(g); else badSet121.delete(g); });
   }
   fs.forEach((f) => { fcol[f] = col[f]; });
 }
@@ -1445,14 +1450,14 @@ function refreshColors() {
     // (領地データ自体は無事なのに「領地が表示されない」状態)。
     // レイヤー追加を伴う前段処理は下の個別tryで落ちても色塗りを止めず、idle/タイマーで再実行する。
     pendingRender = true;
-    if (!refreshRetry119 && map.once) {
+    if (!refreshRetry119 && map.once && (window.__retryCount121 = (window.__retryCount121 || 0) + 1) <= 8) {
       refreshRetry119 = true;
       const retry119 = () => { if (!refreshRetry119) return; refreshRetry119 = false; if (pendingRender && !deferRender) { pendingRender = false; try { refreshColors(); } catch (e) {} } };
       map.once('idle', retry119);
       setTimeout(retry119, 1500);   // idle が来ない環境でも塗り直す (まだ読込中なら再予約される)
     }
     if (!map.getSource || !map.getSource('m')) return;
-  } else pendingRender = false;
+  } else { pendingRender = false; window.__retryCount121 = 0; }
   try { fogSweep(); } catch (e) {}   // v119: 前段で例外が出ても色塗り自体は止めない
   try { updateFogLayers(); fogToTop(); } catch (e) {}   // v53: 霧
   try { applyFogStates(); } catch (e) {}   // v54: 霧の即時反映
@@ -2827,6 +2832,14 @@ function annex(c) {   // 中央市圏陥落時はNPC勢力全体を併合
 
   stats.maxTerr = Math.max(stats.maxTerr, mine().length);
   if (started && !over && !mine().length && !battleCur) gameOver();
+  // v121: 反撃戦闘などターン末再描画を通らない併合でも軍事マップの色を即時反映する。
+  // ターン処理中(deferRender>0)は末尾の再描画に任せ、それ以外は短時間で集約して1回だけ塗る。
+  try {
+    if (!deferRender && !window.__annexPaint121) {
+      window.__annexPaint121 = true;
+      setTimeout(() => { window.__annexPaint121 = false; try { refreshColors(); } catch (e) {} }, 30);
+    }
+  } catch (e) {}
 }
 function gameOver() {   // 自勢力の町村がすべてNPCに占領されたら終了
   over = true; started = false; clearInterval(timer); timer = null;
@@ -2912,11 +2925,17 @@ function occImage(a, b) {   // a=占領されている側, b=占領している�
   }
   return key;
 }
+let occSig121 = null;
 function updateOcc() {   // v19: 仮占領の塗りは旧仕様(占領側の色地+元の色の斜め縞)に戻した
   if (!map.getSource('m')) return;
-  if (!map.getSource('occ')) map.addSource('occ', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  if (!map.getSource('occ')) { map.addSource('occ', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }); occSig121 = null; }
   if (map.getLayer('occ-fill')) map.removeLayer('occ-fill');   // v17の一時仕様レイヤーが残っていれば除去
   if (map.getLayer('occ-line')) map.removeLayer('occ-line');
+  // v121: 仮占領の顔ぶれと色が変わっていなければ setData/moveLayer をしない
+  // (従来は refreshColors のたびに全ジオメトリ再送+レイヤー移動で全再描画を誘発していた)
+  const sig121 = Object.keys(occ).sort().map((c) => c + ':' + colorOf(owner[c]) + '|' + colorOf(occ[c].by)).join(',');
+  if (sig121 === occSig121) return;
+  occSig121 = sig121;
   const pairs = new Set(), features = [];
   Object.keys(occ).forEach((c) => {
     const f = gfeat(c); if (!f) return;
@@ -2927,15 +2946,18 @@ function updateOcc() {   // v19: 仮占領の塗りは旧仕様(占領側の色�
   pairs.forEach((pair) => {
     const [a, b] = pair.split('|'), id = 'occL-' + a.replace('#', '') + '-' + b.replace('#', '');
     if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], pair], paint: { 'fill-pattern': occImage(a, b), 'fill-opacity': 0.95 } });
-    // v120: 縞は霧(fog-fill)より上に描く。従来は 'line' の下=霧の下で、霧に隠れて消えて見えた
-    try { const _ls = map.getStyle().layers.map((l) => l.id), _fi = _ls.indexOf('fog-fill'); if (_fi >= 0 && _ls[_fi + 1]) map.moveLayer(id, _ls[_fi + 1]); else map.moveLayer(id); } catch (e) {}
+    // v121: 縞は霧(fog-fill)より上。ただし順序が既に正しければ moveLayer しない
+    try {
+      const _ls = map.getStyle().layers.map((l) => l.id), _fi = _ls.indexOf('fog-fill'), _oi = _ls.indexOf(id);
+      if (_fi >= 0 && _oi >= 0 && _oi < _fi) { if (_ls[_fi + 1]) map.moveLayer(id, _ls[_fi + 1]); else map.moveLayer(id); }
+    } catch (e) {}
   });
   // v120: 自軍が仮占領中/自領が仮占領中の町村は認知済みにして霧で隠さない
   try { if (typeof knownSet !== 'undefined' && knownSet) Object.keys(occ).forEach((c) => { if (occ[c].by === PLAYER || owner[c] === PLAYER) knownSet.add(c); }); } catch (e) {}
   map.getSource('occ').setData({ type: 'FeatureCollection', features });
   // v120: スタイル読込中に追加したレイヤーが描画されない環境向けに、読込完了/idleで一度だけ再描画
   try {
-    if (map.isStyleLoaded && !map.isStyleLoaded() && !window.__occRetry120) {
+    if (map.isStyleLoaded && !map.isStyleLoaded() && !window.__occRetry120 && (window.__occRetryCount121 = (window.__occRetryCount121 || 0) + 1) <= 8) {
       window.__occRetry120 = true;
       const again = () => { window.__occRetry120 = false; try { updateOcc(); refreshColors(); } catch (e) {} };
       if (map.once) map.once('idle', again);
@@ -4344,7 +4366,8 @@ function renderGame() {
     `<dt>負傷兵</dt><dd>${fmt(injured)}人</dd><dt>前線の負傷兵(臨時医療施設)</dt><dd>${fmt(aboardTotal())}人</dd><dt>回復速度(仮)</dt><dd>${fmt(speed)}人/ターン</dd><dt>全回復まで</dt><dd>${injured && speed ? Math.ceil(injured / speed) + 'ターン' : '—'}</dd></dl>` +
     '<p class="sub">医療従事者が基本回復を担い、病床数が多いほど回復速度が上がります。病床数が0でも医療従事者がいれば回復します。</p>';
   renderInfo(); renderFin(); renderOrders(); renderArmies(); renderBranchTab(); updateArmyMarkers(); renderDiplo(); if (xmode === 'war') renderWarMap(); updateTabBadges();
-  if (window.lucide) lucide.createIcons();
+  // v121: 未変換の <i data-lucide> がある時だけ変換する (毎回全DOM走査しない)
+  if (window.lucide && document.querySelector('i[data-lucide]')) lucide.createIcons();
 }
 function renderInfo() {
   const codes = mine();
@@ -5627,6 +5650,7 @@ return [20, 40, 60, 80, 100].filter((t) => e.prog >= t).length;
 
 /* ---------- 霧レイヤー ---------- */
 let fogDoneM = -1, fogDoneA = -1;
+let fogSize121 = -1, fogVer121 = -1;   // v121: 霧ハッシュ短絡用
 let fogSigM97 = '', fogSigA97 = '';
 function fogHash97(set) { let x = 0; const arr = [...set].sort(); for (const s of arr) { for (let i = 0; i < s.length; i++) x = ((x * 31) + s.charCodeAt(i)) >>> 0; x = (x * 31 + 44) >>> 0; } return x.toString(16); }
 function updateFogLayers() {
@@ -5634,6 +5658,10 @@ if (!fogActive()) return;
 fogEnsure();
 if (!knownSet) return;
 const size = knownSet.size;
+// v121: 件数とownerVerが同じなら霧は変わっていないとみなし、ソート+ハッシュを省く
+// (knownSetは増える一方で、読込時はownerVerが進むため取りこぼさない)
+if (size === fogSize121 && ownerVer === fogVer121 && fogSigM97 && fogSigM97 === fogSigA97) return;
+fogSize121 = size; fogVer121 = ownerVer;
 const fogSig97 = size + ':' + fogHash97(knownSet); if (fogSig97 === fogSigM97 && fogSig97 === fogSigA97) return;
 const feats = [];
 geo.features.forEach((f) => { if (!knownSet.has(f.properties.__code)) feats.push({ type: 'Feature', properties: {}, geometry: f.geometry }); });
@@ -5643,8 +5671,27 @@ try { if (fogSig97 !== fogSigA97 && adminMap && adminMap.getSource && adminMap.g
 fogToTop();
 }
 function fogToTop() {
-try { if (map && map.getLayer && map.getLayer('fog-line') && !map.getLayer('fog-glow')) map.addLayer({ id: 'fog-glow', type: 'line', source: 'fog', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': 'rgba(168,190,212,0.30)', 'line-blur': 16, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 9, 10, 11, 20, 14, 48] } }); if (map && map.getLayer && map.getLayer('fog-fill')) map.moveLayer('fog-fill'); if (map && map.getLayer && map.getLayer('fog-line')) map.moveLayer('fog-line'); if (map && map.getLayer && map.getLayer('fog-glow')) map.moveLayer('fog-glow'); } catch (e) {}
-try { if (adminMap && adminMap.getLayer && adminMap.getLayer('admin-fog-line') && !adminMap.getLayer('admin-fog-glow')) adminMap.addLayer({ id: 'admin-fog-glow', type: 'line', source: 'admin-fog', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': 'rgba(168,190,212,0.30)', 'line-blur': 16, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 9, 10, 11, 20, 14, 48] } }); if (adminMap && adminMap.getLayer && adminMap.getLayer('admin-fog-fill')) adminMap.moveLayer('admin-fog-fill'); if (adminMap && adminMap.getLayer && adminMap.getLayer('admin-fog-line')) adminMap.moveLayer('admin-fog-line'); if (adminMap && adminMap.getLayer && adminMap.getLayer('admin-fog-glow')) adminMap.moveLayer('admin-fog-glow'); } catch (e) {}
+// v121: レイヤー順序が既に正しければ moveLayer しない。
+// 従来は refreshColors のたびに無条件で霧を最上部へ移動し、全再描画を誘発していたうえ、
+// 仮占領の縞(occL-*)より上に戻して縞を隠す競合もあった。霧は縞より下に置く。
+const order121 = (m, pre) => {
+  try {
+    if (!m || !m.getLayer || !m.getStyle) return;
+    if (m.getLayer(pre + 'fog-line') && !m.getLayer(pre + 'fog-glow')) m.addLayer({ id: pre + 'fog-glow', type: 'line', source: pre + 'fog', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': 'rgba(168,190,212,0.30)', 'line-blur': 16, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 9, 10, 11, 20, 14, 48] } });
+    const ls = m.getStyle().layers.map((l) => l.id);
+    const fi = ls.indexOf(pre + 'fog-fill'); if (fi < 0) return;
+    const fillI = ls.indexOf('fill');
+    const occI = ls.findIndex((id) => id.startsWith('occL-'));
+    const ok = (fillI < 0 || fi > fillI) && (occI < 0 || fi < occI);
+    if (ok) return;
+    // 霧3層を、縞レイヤーの直下 (無ければ最上部) へまとめて移す
+    const before = occI >= 0 ? ls[occI] : undefined;
+    [pre + 'fog-fill', pre + 'fog-line', pre + 'fog-glow'].forEach((id) => { if (m.getLayer(id)) { try { m.moveLayer(id, before); } catch (e) {} } });
+    try { occSig121 = null; } catch (e) {}   // 次回 updateOcc で縞の順序を再確認させる
+  } catch (e) {}
+};
+order121(map, '');
+order121(adminMap, 'admin-');
 }
 
 /* ---------- 選択パネルの情報ゲート ---------- */
@@ -11536,6 +11583,54 @@ try {
 
 </script>
 
+
+<!-- v121: ログ/ステータス開閉 (PC・スマホ共通) -->
+<style>
+.panel-toggle121{min-width:52px;min-height:36px;padding:4px 10px;font-size:12px;flex:0 0 auto}
+#total .row:first-child{align-items:center;gap:8px}
+#totalToggle121{margin-left:auto}
+body.total-closed121 #totalBody{display:none}
+body.total-closed121 #total{width:auto;max-width:calc(100vw - 24px)}
+body.log-closed121 #log{height:auto;left:auto;width:auto;max-width:calc(100vw - 24px)}
+body.log-closed121 #logBody{display:none}
+body.log-closed121 #logHead label{display:none}
+body.log-closed121 #logHead{border-bottom:none}
+@media (max-width:720px){
+  .panel-toggle121{min-width:56px;min-height:44px !important;height:44px;font-size:12.5px}
+  body.log-closed121 #log{display:block !important;height:auto !important;width:auto !important}
+  body.total-closed121 #total{max-width:calc(100vw - 16px)}
+}
+</style>
+<script>
+(function () {
+  var KEY = 'panelOpen121';
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
+  function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function apply(st) {
+    document.body.classList.toggle('total-closed121', st.total === false);
+    document.body.classList.toggle('log-closed121', st.log === false);
+    // スマホ側の既存開閉クラスとも同期する (詳細表示はそちらが持つ)
+    document.body.classList.toggle('mp-total-open', st.total === true);
+    document.body.classList.toggle('mp-log-open', st.log === true);
+    var tb = document.getElementById('totalToggle121'), lb = document.getElementById('logToggle121');
+    if (tb) { tb.textContent = st.total === false ? '開く' : '閉じる'; tb.setAttribute('aria-expanded', st.total === false ? 'false' : 'true'); }
+    if (lb) { lb.textContent = st.log === false ? '開く' : '閉じる'; lb.setAttribute('aria-expanded', st.log === false ? 'false' : 'true'); }
+  }
+  function init() {
+    var st = load();
+    // スマホの既定は従来どおり (ステータスは見出し+ターン操作、ログは閉) を尊重し、
+    // 明示的に開閉した状態だけを保持する。PCの既定は両方開。
+    if (window.innerWidth <= 720) { if (st.log === undefined) st.log = false; if (st.total === undefined) st.total = false; }
+    apply(st);
+    var tb = document.getElementById('totalToggle121'), lb = document.getElementById('logToggle121');
+    if (tb && !tb.dataset.bound121) { tb.dataset.bound121 = '1'; tb.addEventListener('click', function (e) { e.stopPropagation(); var s2 = load(); var curT = s2.total !== undefined ? s2.total : !(window.innerWidth <= 720); s2.total = !curT; save(s2); apply(s2); }); }
+    if (lb && !lb.dataset.bound121) { lb.dataset.bound121 = '1'; lb.addEventListener('click', function (e) { e.stopPropagation(); var s2 = load(); var cur = s2.log !== undefined ? s2.log : !(window.innerWidth <= 720); s2.log = !cur; save(s2); apply(s2); }); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  setTimeout(init, 600);
+})();
+</script>
+
 <script>
 /* ================= 対戦モード (multiplayer prototype v1) =================
    ホスト権威方式: 部屋主ブラウザがシミュレーションを計算するが、
@@ -11904,8 +11999,13 @@ class SupaTransport {
     } catch (e) { /* Realtime不可でもポーリングで動作 */ }
   }
   async fetchRoom() {
+    // v121: 部屋・プレイヤー・命令を並列取得する (従来は直列で、準備完了や入室が往復回数分遅かった)
     // 状態スナップショットは大きい (100ターン時点で約1.7MB) ので、seqが変わったときだけ取得する
-    const rows = await this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&select=code,pass_hash,host_id,phase,seq,meta,created_at');
+    const [rows, players, orders] = await Promise.all([
+      this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&select=code,pass_hash,host_id,phase,seq,meta,created_at'),
+      this.rest('mp_room_players?room_code=eq.' + encodeURIComponent(this.code) + '&select=*&order=joined_at'),
+      this.rest('mp_orders?room_code=eq.' + encodeURIComponent(this.code) + '&applied=eq.false&select=*&order=id'),
+    ]);
     if (!rows || !rows.length) return null;
     const r = rows[0];
     if (r.seq === this._lastSeq && this._stateCache !== undefined) r.state = this._stateCache;
@@ -11914,8 +12014,6 @@ class SupaTransport {
       r.state = st && st.length ? st[0].state : null;
       this._lastSeq = r.seq; this._stateCache = r.state;
     }
-    const players = await this.rest('mp_room_players?room_code=eq.' + encodeURIComponent(this.code) + '&select=*&order=joined_at');
-    const orders = await this.rest('mp_orders?room_code=eq.' + encodeURIComponent(this.code) + '&applied=eq.false&select=*&order=id');
     return {
       code: r.code, passHash: r.pass_hash, hostId: r.host_id, phase: r.phase, seq: r.seq,
       state: r.state, meta: r.meta || {}, createdAt: r.created_at,
@@ -11925,10 +12023,18 @@ class SupaTransport {
       orders: (orders || []).map((o) => ({ oid: o.id, pid: o.player_id, kind: o.kind, payload: o.payload, applied: false })),
     };
   }
+  async fetchMeta() {
+    const rows = await this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&select=meta,seq');
+    return rows && rows.length ? { meta: rows[0].meta || {}, seq: rows[0].seq } : null;
+  }
   async storeRoom(rec) {
-    this._lastSeq = rec.seq; this._stateCache = rec.state;
+    // v121: 状態スナップショットは変化した時だけ送る。
+    // 従来は準備完了のたびに約1.7MBの state を丸ごとPATCHしており、操作が重かった。
+    const stateChanged = rec._stateDirty || rec.state !== this._stateCache;
+    if (stateChanged) { this._lastSeq = rec.seq; this._stateCache = rec.state; }
     // seqガード: 古い世代の書き込み (ゲストの準備完了等) が部屋主の新しい状態を上書きしない
-    const roomBody = { host_id: rec.hostId, phase: rec.phase, seq: rec.seq, state: rec.state, updated_at: new Date().toISOString() };
+    const roomBody = { host_id: rec.hostId, phase: rec.phase, seq: rec.seq, updated_at: new Date().toISOString() };
+    if (stateChanged) roomBody.state = rec.state;
     if (rec._metaDirty) roomBody.meta = rec.meta || {};   // metaを触っていない書き込み (準備完了等) で新しいmetaを古い内容で上書きしない
     await this.rest('mp_rooms?code=eq.' + encodeURIComponent(this.code) + '&seq=lte.' + (rec.seq || 0), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(roomBody) });
     if (rec._playersDirty && rec.players && rec.players.some((p) => p._dirty)) {
@@ -12607,23 +12713,27 @@ function mpShowEnded() {
 
 /* ---------- 状態の保存/復元 ---------- */
 function mpSnapshotString(rec) {
+  const save121 = buildSave66();
+  // v121: ハッシュ計算で buildSave66 を二重に走らせないため、セーブJSONを控えておく
+  try { window.__mpSaveJson121 = JSON.stringify(save121, (k, v) => v instanceof Set ? [...v] : v); } catch (e) { window.__mpSaveJson121 = null; }
   const obj = {
     mp: 1, turn, seq: rec.seq,
     players: rec.players.map((p) => ({ id: p.id, name: p.name, fac: p.fac, home: p.home, role: p.role || null })),
-    save: buildSave66(),
+    save: save121,
     extra: { townUsed, npcInv: (typeof npcInv !== 'undefined' ? npcInv : {}), logs: (typeof logs !== 'undefined' ? logs.slice(-120) : []), mp2: MP2 },
   };
   return JSON.stringify(obj, (k, v) => v instanceof Set ? [...v] : v);
 }
-function mpStateHash() {
-  const j = JSON.stringify(buildSave66(), (k, v) => v instanceof Set ? [...v] : v);
+function mpStateHash(prebuilt) {
+  const j = prebuilt || JSON.stringify(buildSave66(), (k, v) => v instanceof Set ? [...v] : v);
   let h = 0x811c9dc5; for (let i = 0; i < j.length; i++) { h ^= j.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return j.length + ':' + h.toString(16) + ':' + turn + ':' + ((typeof MP2 !== 'undefined' && MP2 && MP2.docSeq) || 0); // 書類だけ増えた場合も同期する
 }
 async function mpPersist(rec) {
   rec = rec || await MP.transport.fetchRoom(); if (!rec) return;
   try {
-    const fresh = await MP.transport.fetchRoom();
+    // v121: meta競合対策の再取得は meta だけの軽量取得にする (従来は部屋全体をもう1回取得)
+    const fresh = MP.transport.fetchMeta ? await MP.transport.fetchMeta() : await MP.transport.fetchRoom();
     if (fresh && fresh.meta) {
       rec.meta = Object.assign({}, fresh.meta, rec.meta || {});
       if (fresh.meta.transfer && (!rec.meta.transfer || ((fresh.meta.transfer.at || 0) > (rec.meta.transfer.at || 0) || ((fresh.meta.transfer.at || 0) === (rec.meta.transfer.at || 0) && fresh.meta.transfer.status === 'accepted' && rec.meta.transfer.status !== 'accepted')))) rec.meta.transfer = fresh.meta.transfer;
@@ -12634,7 +12744,8 @@ async function mpPersist(rec) {
   rec._metaDirty = true;
   rec.seq = (rec.seq || 0) + 1;
   rec.state = mpSnapshotString(rec);
-  MP.lastSeq = rec.seq; MP.lastHash = mpStateHash();
+  rec._stateDirty = true;
+  MP.lastSeq = rec.seq; MP.lastHash = mpStateHash(window.__mpSaveJson121);   // v121: buildSave66を二重に走らせない
   await MP.transport.storeRoom(rec);
   mpRenderBar(rec);
 }
@@ -14421,7 +14532,8 @@ async function mp2Finish(rec, reason) {
   rec.meta = Object.assign({}, rec.meta, { results, endReason: reason, endedAt: Date.now() });
   rec.seq = (rec.seq || 0) + 1;
   rec.state = mpSnapshotString(rec);
-  MP.lastSeq = rec.seq; MP.lastHash = mpStateHash();
+  rec._stateDirty = true;
+  MP.lastSeq = rec.seq; MP.lastHash = mpStateHash(window.__mpSaveJson121);   // v121: buildSave66を二重に走らせない
   await MP.transport.storeRoom(rec);
   mpShowResults(results, reason);
 }
