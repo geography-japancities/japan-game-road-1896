@@ -74,8 +74,15 @@
     background: rgba(13,15,18,.92); border: 1px solid #3a4047; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.8); }
   #total .row { font-size: 12px; line-height: 1.7; }
   #total p { margin: 4px 0; }
-  .lbl { color: #e7e4dc; font: 600 11px/1 "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; white-space: nowrap; pointer-events: none;
+  .lbl { color: #e7e4dc; font: 600 11px/1 "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; white-space: nowrap; pointer-events: none; z-index: 10;
     text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000; }
+  .maplibregl-popup { z-index: 30; }   /* v125: 吹き出しは自治体ラベル(DOMマーカー)より上に描く(追加順に依存しない) */
+  /* v126: 地図の傾き初期化ボタン。ズーム操作の下に固定し、スマホでも押しやすい44px以上 */
+  #tiltReset126 { position: absolute; left: 10px; top: 176px; z-index: 12; min-width: 44px; min-height: 44px; padding: 10px 12px;
+    font-size: 13px; font-weight: 700; color: #e3e6e9; background: rgba(13,15,18,.92); border: 1px solid #3a4047; border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.6); cursor: pointer; touch-action: manipulation; }
+  #tiltReset126:active { background: rgba(58,64,71,.95); }
+  @media (max-width: 720px) { #tiltReset126 { top: 168px; min-height: 48px; font-size: 14px; } }
   .lbl.big { font-size: 13px; font-weight: 700; }
   .relation-row { border-radius: 5px; padding: 3px 7px; margin: 4px 0; border: 1px solid rgba(255,255,255,.08); }
   .relation-row.enemy { background: rgba(150, 48, 48, .50); }
@@ -417,6 +424,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <body>
 <div id="map"></div>
 <div id="adminMap"></div>
+<button id="tiltReset126" type="button" title="地図の傾きと向きを初期状態に戻す">傾き初期化</button>   <!-- v126 -->
 <div id="agriPage" hidden>
   <div class="agri-panel"><h2><i data-lucide="store"></i> 食料市場</h2><p class="sub">このページは今後のシステム追加用です。現在はまだ内容がありません。</p></div>
   <div class="agri-panel"><h2><i data-lucide="wheat"></i> 農業</h2><p class="sub">このページは今後のシステム追加用です。現在はまだ内容がありません。</p></div>
@@ -529,7 +537,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <aside id="side" class="map-military">
   <h1>全国市町村征服ゲーム</h1>
   <div id="sideWarn" class="sub"></div>
-  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v124</div>
+  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v127</div>
   <div id="seasonBar" class="season-spring"><i data-lucide="sprout"></i><span id="seasonText">第1年・春</span><span id="seasonTurn" class="sub"></span></div>
   <div id="weatherBar"><span id="weatherText"></span></div>
 
@@ -631,6 +639,11 @@ const map = new maplibregl.Map({
   attributionControl: false
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+{ const tb126 = document.getElementById('tiltReset126');   // v126: 傾き・向きを初期状態へ(軍事 pitch0/bearing0、内政 pitch45/bearing0)。中心とズームは変えない
+  if (tb126) tb126.addEventListener('click', () => {
+    try { map.jumpTo({ pitch: 0, bearing: 0 }); } catch (e) {}   // 即時リセット(アニメーションだと途中で止まって見える環境がある)
+    try { if (adminReal107 && adminMap.jumpTo) adminMap.jumpTo({ pitch: 45, bearing: 0 }); } catch (e) {}
+  }); }
 // v38: 拡大率の制限(最小=日本の端から端まで見える範囲、最大=舟橋村がよく見える程度=14)と初期表示
 const JAPAN_BOUNDS = [[122.8, 23.8], [146.2, 45.8]];
 let adminFitDone = false;
@@ -741,6 +754,8 @@ function updateAdminMap() {
   }
   ensureAdminOverlays();
   updateAdminStates();
+  try { updateFogLayers(); fogToTop(); } catch (e) {}   // v125: 内政側の霧を生成時に作る
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125
   ensureAdminRoads();
   if (landUseOn) ensureLandUse();
   if (typeof waterOn === 'function' && waterOn()) ensureWater();   // v107: 内政側の河川・湖沼は生成時に読み込む
@@ -789,6 +804,7 @@ function updateAdminStates() {
       adminMap.addLayer({ id: 'admin-factories-pt', type: 'symbol', source: 'admin-factories', layout: { 'icon-image': 'factory-mark', 'icon-size': 0.55, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 2 } });
     } else adminMap.getSource('admin-factories').setData({ type: 'FeatureCollection', features: ffeats });
   } catch (e) {}
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125
 }
 let adminRoadsLoading107 = false;
 async function ensureAdminRoads() {   // 内政マップにも道路を表示(設定の表示ON/OFFと連動)
@@ -818,6 +834,7 @@ async function ensureAdminRoads() {   // 内政マップにも道路を表示(�
     }
   } catch (e) { /* 道路データが無ければ表示しない */ }
   applyAdminRoadVis();
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125: 遅延読込の道路がマーカーの上に来ないように
   adminRoadsLoading107 = false;
 }
 function applyAdminRoadVis() {
@@ -850,6 +867,7 @@ async function ensureLandUse() {   // 用途地域(国土数値情報 A29)を内
         paint: { 'fill-color': ['match', ['get', 'c'], 1, LANDUSE_COL[1], 2, LANDUSE_COL[2], 3, LANDUSE_COL[3], 4, LANDUSE_COL[4], 5, LANDUSE_COL[5], 6, LANDUSE_COL[6], 7, LANDUSE_COL[7], 8, LANDUSE_COL[8], 9, LANDUSE_COL[9], 10, LANDUSE_COL[10], 11, LANDUSE_COL[11], 12, LANDUSE_COL[12], '#888888'], 'fill-opacity': 0.5 } }, 'admin-line');
     } else adminMap.getSource('admin-landuse').setData(data);
     landUseLoaded = true;
+    try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125
   } catch (e) { toast('用途地域データを読み込めませんでした'); }
   finally { landUseLoading107 = false; }
 }
@@ -1440,6 +1458,54 @@ const reachableNeighbors = (c) => [...new Set([
 const isFoe = (c) => started && owner[c] && owner[c] !== PLAYER && rel[owner[c]] === '敵対' && mine().some((m) => canReach(m, c) || (typeof polyAdjFile !== 'undefined' && polyAdjFile && (polyAdjFile[m] || []).includes(c)));   // v111: 飛び地(多角形隣接のみ)も攻撃可能地域に含める
 
 let fsCache = {};   // 直前に地図へ送った色(変わった町村だけ更新する)
+/* v125: 描画レイヤーの正規順序(下→上)。レイヤーは初回使用時に最上部へ追加されるため、
+   従来は重なり順が「初めて使った順」で決まり、防衛ラインが軍マーカーの上・支部範囲強調や
+   広域円がマーカーの上・内政の道路/鉄道が支部マーカーの上、といった逆転が起こり得た。
+   ここで順序を一元管理し、順序が違う時だけ並べ替える(正しければmoveLayerしない=v121方針)。
+   霧は経路/軍/支部/防衛ラインより上・仮占領の縞より下(従来仕様)、農業輸送ルートは
+   農業モード表示中のみ最上部付近(v99)、対戦の自軍計画線は最上部(従来仕様)。 */
+const LAYER_ORDER125_MAIN = [
+  'bg', 'fill', 'pact-fill', 'pact-pat-non', 'pact-pat-aid', 'pact-pat-cease', 'pact-pat-encT', 'pact-pat-encS', 'pact-line', 'terrain-hillshade', 'water-lake', 'water-river', 'sea-links-line',
+  'branch-ranges-fill', 'branch-ranges-line', 'start-hl-fill', 'start-hl-line', 'wide66-fill', 'wide66-line',
+  'municipal-roads-line', 'n10-emergency-roads-line', 'line', 'snowcover-fill', 'sea-hubs-pt',
+  'branch-focus-fill', 'branch-focus-line', 'org66-line', 'muster-lines',
+  'route-line-outline', 'route-line-casing', 'route-line', 'route-line-enemy', 'route-head',
+  'deflines-casing', 'deflines-line', 'dl-hl-line', 'deflines-hit',
+  'armies-edge', 'armies-sym', 'armies-label114', 'armies-dots', 'branches114-sym',
+  'fog-fill', 'fog-line', 'fog-glow',
+  // occL-*(仮占領の縞)は霧の直上。順序表では接頭辞でこの位置に置く
+  'intel-marks-c', 'start-pick-c', 'agri-route-line', 'agri-route-label', 'mp-plan-line'
+];
+const LAYER_ORDER125_ADMIN = [
+  'admin-bg', 'admin-fill', 'admin-pact-fill', 'admin-pact-pat-non', 'admin-pact-pat-aid', 'admin-pact-pat-cease', 'admin-pact-pat-encT', 'admin-pact-pat-encS', 'admin-pact-line', 'terrain-hillshade', 'admin-water-lake', 'admin-water-river',
+  'admin-sea-links-line', 'admin-landuse', 'admin-muni-line', 'admin-n10-line', 'admin-line',
+  'admin-snowcover-fill', 'admin-sea-hubs-pt',
+  'admin-ranges-fill', 'admin-ranges-line', 'b114-diplo', 'b114-diplo-soon', 'b115-rel-line',
+  'b115-pactline-halo', 'b115-pactline', 'b115-pactline-dash', 'b115-pactline-soon',
+  'b114-cand-fill', 'b114-cand-line', 'admin-rail-case', 'admin-rail-line', 'admin-rail-st-pt',
+  'admin-factories-pt', 'abranches-sym',
+  'admin-fog-fill', 'admin-fog-line', 'admin-fog-glow'
+];
+function layerRank125(id, order) {
+  if (id.startsWith('occL-')) return order.indexOf('fog-glow') + 0.5;   // 縞は霧の直上
+  const i = order.indexOf(id);
+  return i < 0 ? -1 : i;   // 未知のレイヤーは順序判定から外す(勝手に動かさない)
+}
+function normalizeLayerOrder125(mp, order) {
+  try {
+    if (!mp || mp.__stub107 || !mp.getStyle || !mp.moveLayer) return;
+    const ids = mp.getStyle().layers.map((l) => l.id);
+    const known = ids.filter((id) => layerRank125(id, order) >= 0);
+    const want = [...known].sort((a, b) => layerRank125(a, order) - layerRank125(b, order));
+    if (known.every((id, i) => id === want[i])) return;   // 既に正しければ何もしない(再描画を誘発しない)
+    // 下から順に最上部へ移すと正規順序になる。未知レイヤーは下に残る。
+    want.forEach((id) => { try { mp.moveLayer(id); } catch (e) {} });
+  } catch (e) {}
+}
+function normalizeAllLayerOrders125() {
+  normalizeLayerOrder125(map, LAYER_ORDER125_MAIN);
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}
+}
 let refreshRetry119 = false;
 function refreshColors() {
   if (deferRender > 0) { pendingRender = true; return; }   // v19: 同上
@@ -1464,6 +1530,7 @@ function refreshColors() {
   try { if (mapMode === 'intel') renderIntel(); } catch (e) {}
   try { assignColors(); } catch (e) {}
   try { ensureOverlays(); } catch (e) {}
+  try { applyPactHighlight(); } catch (e) {}   // v126: 協定相手を軍事マップに常時表示(署名が同じなら何もしない)
   try { updateOcc(); } catch (e) {}
   for (const c in owner) {
     const st = { own: colorOf(owner[c]), foe: started && owner[c] !== PLAYER && rel[owner[c]] === '敵対' }, key = owner[c] + '|' + st.own + '|' + st.foe;   // v120: 所有勢力が変わったら色が同じでも再送
@@ -1473,12 +1540,13 @@ function refreshColors() {
   try { updateSnowLayer(); } catch (e) {}   // v47: 積雪表示
   try { if (started && waterOn() && (!waterDone.m || (!waterDone.a && adminReal107))) ensureWater(); } catch (e) {}   // v107: 開始後・設定ONの時だけ読む
   try { updateStartBar(); } catch (e) {}   // v49: 選択バー
+  try { normalizeAllLayerOrders125(); } catch (e) {}   // v125: 描画レイヤー順の正規化
 }
 
 function initGame() {
   clearInterval(timer); timer = null;
   OCC_TURNS = cfg.occTurns ?? 2; DECLARE_CHANCE = cfg.declareChance ?? 0.012; fsCache = {}; adminFsCache = {};   // v34: 占領は2ターン
-  owner = mkOwner(); ops = []; npcOps = []; jobs = []; rel = {}; target = null; troops = 0; started = false; turn = 0; news = ''; pendingDeploy = null;
+  owner = mkOwner(); ops = []; npcOps = []; jobs = []; rel = {}; target = null; troops = 0; started = false; turn = 0; news = ''; pendingDeploy = null; pactCool126 = {}; encCool126 = {};   // v126
   npcWars = new Set(); occ = {}; countryOf = {}; if (typeof agriReset === 'function') agriReset(); usedCountries = new Set(); pacts = []; aid = []; encT = null; encSel = new Set(); pendingEnc = null; dead = 0; injured = 0; busy = false; battleQ = []; battleCur = null; former = {}; stats = { won: 0, fought: 0, maxTerr: 1 }; over = false; hideDlg(); funds = {}; initialIncome = 0; inv = {}; eff = {}; weapons = 0; home = null; capitals = {}; railTowns = new Set(); try { railLinks109 = []; railExtTowns109 = new Set(); } catch (e) {} alloc = {}; factories = []; wstock = {}; fLost = 0; lastFl = null; setExtra(null); trust = {}; pactSel = PLAYER; logs = []; alerts = []; cur = null; prevView = null; cenCache = {}; $('alert').hidden = true;
   geo.features.forEach((f) => { owner[f.properties.__code] = (cfg.blocs && cfg.blocs[f.properties.__code]) || f.properties.__code; });   // 連合国があればその勢力、なければ町村ごとに独立  // 全町村が独立
   // 各勢力の中央市圏を開始時点の combat_pool 最大自治体として固定
@@ -1578,11 +1646,13 @@ function nextTurnCore122() {
   // v22: NPC同士の放浪宣戦(ログだけの宣戦布告)は廃止。NPCの戦争は統括支部経由の実際の侵攻でのみ起こる
   // v71: NPC軍の上限整理(24件)は廃止した。行軍中の軍まで消え、行軍が翌ターン止まる原因だったため
   if (started && !busy && !over && !simMode && !(window.mpActive && mpActive()) && Math.random() < 0.05) {   // 隣接するNPCが協定を提案してくる(対戦ではmp_blockが提案として届ける)
-    const f = pick(adjFacs(PLAYER).filter((g) => g !== PLAYER && !mpIsHuman(g) && members(g).length && !inPact(PLAYER, g) && canPact(PLAYER, g)));
+    const ceaseCand126 = adjFacs(PLAYER).filter((g) => g !== PLAYER && !mpIsHuman(g) && members(g).length && !inPact(PLAYER, g) && hostileF(PLAYER, g));
+    const f = (ceaseCand126.length && Math.random() < 0.5) ? pick(ceaseCand126) : pick(adjFacs(PLAYER).filter((g) => g !== PLAYER && !mpIsHuman(g) && members(g).length && !inPact(PLAYER, g) && canPact(PLAYER, g)));   // v126: 戦争中の相手からは停戦の提案が来る
     if (f) {
-      const kind = Math.random() < 0.6 ? 'non' : 'aid', n = Math.random() < 0.5 ? 5 : 20, pct = RATE[kind][n], amt = (funds[f] || 0) * pct;
-      showDlg('【協定の提案】', `${fname(f)}が${PN[kind]}(${n}ターン)を提案している。`, `<div class="row"><span>対価(${fname(f)}が提出)</span><b>${fmtM(amt)}(資金の${pct * 100}%)</b></div><div class="row"><span>信頼度</span><b>${trustOf(f)}</b></div><p class="sub">受諾すると対価を受け取り、協定が成立する。拒否しても不利益はない。</p>`,
-        [['受諾', () => { hideDlg(); funds[f] = (funds[f] || 0) - amt; funds[PLAYER] = (funds[PLAYER] || 0) + amt; pacts.push({ type: kind, m: [PLAYER, f], end: turn + n }); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(f)}の${PN[kind]}提案を受諾(${n}ターン)`); if (typeof pactDocAlert === 'function') pactDocAlert(f, '協 定 締 結 通 知', `貴国と我が国は、ここに${PN[kind]}を締結した。期間は${n}ターンとし、両国はその条項を誠実に履行するものとする。`, `${fname(f)}と${PN[kind]}を締結しました`); note(`${fname(f)}の${PN[kind]}(${n}ターン)を受諾。${fmtM(amt)}を受け取った`, 'p'); refreshColors(); renderGame(); }, ''], ['拒否', () => { hideDlg(); note(`${fname(f)}の協定の提案を拒否`, 'p'); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(f)}の${PN[kind]}提案を拒否`); renderGame(); }]], 'ally');
+      const kind = hostileF(PLAYER, f) ? 'cease' : (Math.random() < 0.6 ? 'non' : 'aid'), n = kind === 'cease' ? 5 : (Math.random() < 0.5 ? 5 : 20), pct = RATE[kind][n], amt = kind === 'cease' ? ceaseCost127(PLAYER) : (funds[f] || 0) * pct;   // v127: NPCの停戦対価は相手(自勢力)の歳入10ターン分
+      if (kind === 'cease' && (funds[f] || 0) < amt) { /* v127: 対価を払えないNPCは停戦を提案しない */ }
+      else showDlg('【協定の提案】', `${fname(f)}が${PN[kind]}(${n}ターン)を提案している。`, `<div class="row"><span>対価(${fname(f)}が提出)</span><b>${fmtM(amt)}(${kind === 'cease' ? '自勢力の歳入10ターン分' : `資金の${pct * 100}%`})</b></div><div class="row"><span>信頼度</span><b>${trustOf(f)}</b></div><p class="sub">受諾すると対価を受け取り、協定が成立する。拒否しても不利益はない。</p>`,
+        [['受諾', () => { hideDlg(); if ((funds[f] || 0) < amt) { toast(`${fname(f)}が対価を支払えなくなったため協定は成立しませんでした`); renderGame(); return; } funds[f] = (funds[f] || 0) - amt; funds[PLAYER] = (funds[PLAYER] || 0) + amt; pacts.push({ type: kind, m: [PLAYER, f], end: turn + n }); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(f)}の${PN[kind]}提案を受諾(${n}ターン)`); if (typeof pactDocAlert === 'function') pactDocAlert(f, '協 定 締 結 通 知', `貴国と我が国は、ここに${PN[kind]}を締結した。期間は${n}ターンとし、両国はその条項を誠実に履行するものとする。`, `${fname(f)}と${PN[kind]}を締結しました`); note(`${fname(f)}の${PN[kind]}(${n}ターン)を受諾。${fmtM(amt)}を受け取った`, 'p'); refreshColors(); renderGame(); }, ''], ['拒否', () => { hideDlg(); note(`${fname(f)}の協定の提案を拒否`, 'p'); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(f)}の${PN[kind]}提案を拒否`); renderGame(); }]], 'ally');
     }
   }
   branchTurn(); intelTurn(); if (typeof npcSpyTurn === 'function') npcSpyTurn(); agriTurn(); if (typeof v65Turn === 'function') v65Turn(); if (typeof v66Turn === 'function') v66Turn();
@@ -1658,7 +1728,7 @@ function buildLabels() {
     el.textContent = p.__name;
 
     labels.push({   // v22: マーカーは初回表示時に遅延生成する(起動時の負荷削減)
-      el, marker: null, ll, on: false,
+      el, marker: null, ll, on: false, code126: p.__code, name126: p.__name,   // v126: 協定◆印のためコードと名前を持つ
       force: Math.max(0, Number(p.__force) || 0)
     });
   });
@@ -2050,6 +2120,28 @@ function routePointAt(coords, progress) {
   const a = coords[lo], b = coords[hi];
   return { point: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], bearing: bearingDeg(a, b) };
 }
+function routeSuffix126(coords, progress) {   // v126: 現在位置から先の経路だけを返す(通過済み区間は描かない)
+  const q = routePointAt(coords, progress);
+  if (!q) return null;
+  const e = routeLenCache.get(coords);
+  if (!e || !(e.total > 0)) return [q.point, coords[coords.length - 1]];
+  const target = e.total * Math.max(0, Math.min(1, progress));
+  let lo = 0, hi = e.cum.length - 1;
+  while (lo < hi - 1) { const mid = (lo + hi) >> 1; if (e.cum[mid] <= target) lo = mid; else hi = mid; }
+  const out = [q.point, ...coords.slice(hi)];
+  if (out.length < 2) out.push(q.point);
+  return out;
+}
+function routeBetween126(coords, p0, p1) {   // v126: 進行率p0〜p1の区間だけ(衝突予測時は現在位置〜衝突点)
+  if (!(p1 > p0)) return routeSuffix126(coords, p0);
+  const suf = routeSuffix126(coords, p0);
+  if (!suf) return null;
+  // suffix側の進行率に換算してprefixを取る
+  const e = routeLenCache.get(coords);
+  if (!e || !(e.total > 0)) return suf;
+  const frac = Math.max(0, Math.min(1, (p1 - p0) / Math.max(1e-9, 1 - p0)));
+  return routePrefix(suf, frac);
+}
 function routePrefix(coords, progress) {
   const q = routePointAt(coords, progress);
   if (!q) return null;
@@ -2082,8 +2174,11 @@ function updateRoutes(all) {
     if (!inViewPad(map, a, 0.35) && !inViewPad(map, straightEnd, 0.35)) return;   // v22: 画面外の経路は描かない(軽量化)
     const cached = op.isSea ? null : routeCoords111(op.from, op.to);   // v111: 多ホップでも道路折れ線を再構成 (直線フォールバックは経路データ皆無時のみ)
     const collisionU = Array.isArray(cached) ? (() => { let best = null; const cands79 = rev79.get(op.to + '|' + op.from) || []; for (const x of cands79) { if (x === op || !hostileF(fOf(op), fOf(x))) continue; const va = 1 / (op.eta || 1), vb = 1 / (x.eta || 1), t = Math.max(0, 1 - (op.progress || 0) - (x.progress || 0)) / (va + vb); if (!best || t < best.t) best = { t, u: Math.min(1, (op.progress || 0) + va * t) }; } return best ? best.u : null; })() : null;
-    let coords = op.isSea ? seaRoute(op.from, op.to)
-      : (Array.isArray(cached) ? (collisionU === null ? cached : routePrefix(cached, warpFor(op, collisionU))) : [a, straightEnd]);   // v17: 経路データが無くても直線で必ず表示する
+    // v126: 通過済み区間は描かない。現在位置(warpForで距離換算)から先だけを表示する。
+    // 衝突予測がある場合は現在位置〜衝突点まで。海上・直線フォールバックも同じ。
+    const curP126 = warpFor(op, Math.max(0, Math.min(1, op.progress || 0)));
+    let coords = op.isSea ? routeSuffix126(seaRoute(op.from, op.to), curP126)
+      : (Array.isArray(cached) ? (collisionU === null ? routeSuffix126(cached, curP126) : routeBetween126(cached, curP126, warpFor(op, collisionU))) : routeSuffix126([a, straightEnd], curP126));
     if (!coords || coords.length < 2) return;
     coords = coords.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));   // v19: 不正な座標が混じると全経路が消えるため、ここで除去する
     if (coords.length < 2) return;
@@ -2092,7 +2187,8 @@ function updateRoutes(all) {
     features.push({ type: 'Feature', properties: { kind: 'line', col, grp, dest: op.to, fac: op.fac }, geometry: { type: 'LineString', coordinates: coords } });
     // v14: 補完経路の低速区間を茶色で重ね描きする（細い道・参道の区間）
     if (!op.isSea && collisionU === null && Array.isArray(cached)) {
-      if (op.slowSegsB) op.slowSegsB.forEach(([s0, s1]) => { const seg = cached.slice(s0, s1 + 1); if (seg.length >= 2) features.push({ type: 'Feature', properties: { kind: 'line', col: '#b08968', grp: 'slow', dest: op.to, fac: op.fac }, geometry: { type: 'LineString', coordinates: seg } }); });
+      if (op.slowSegsB) { const e126 = routeLenCache.get(cached); const curIdx126 = e126 && e126.total > 0 ? Math.floor(curP126 * (cached.length - 1)) : 0;
+        op.slowSegsB.forEach(([s0, s1]) => { const seg = cached.slice(Math.max(s0, curIdx126), s1 + 1); if (seg.length >= 2 && s1 > curIdx126) features.push({ type: 'Feature', properties: { kind: 'line', col: '#b08968', grp: 'slow', dest: op.to, fac: op.fac }, geometry: { type: 'LineString', coordinates: seg } }); }); }   // v126: 通過済みの低速区間は描かない
       else { const siR = slowInfo(op.from, op.to); if (siR && Array.isArray(siR.s)) { const n = cached.length; siR.s.forEach(([s0, s1]) => { const seg = siR.rev ? cached.slice(n - 1 - s1, n - s0) : cached.slice(s0, s1 + 1); if (seg.length >= 2) features.push({ type: 'Feature', properties: { kind: 'line', col: '#b08968', grp: 'slow', dest: op.to, fac: op.fac }, geometry: { type: 'LineString', coordinates: seg } }); }); } }
     }
     features.push({ type: 'Feature', properties: { kind: 'head', col, rot: bearingDeg(prev, b), dest: op.to, fac: op.fac }, geometry: { type: 'Point', coordinates: b } });
@@ -2125,7 +2221,7 @@ function indReturnTurn124() {   // 産業人材の帰還(生存者は休息1タ�
 }
 const NPC = { counter: 0.4, reinforce: 0.1, attack: 0.25, wander: [0.1, 0.3], cap: 0.5 };   // NPC部隊の規模(調整用)。出発する町村の兵に対する割合
 const AID_RATE = 0.3;   // 援護協定の相手が出せる兵力の割合(仮)。対価は検討中のため、いまは無料。
-const PN = { non: '不戦協定', aid: '相互援護協定' };
+const PN = { non: '不戦協定', aid: '相互援護協定', cease: '停戦' };   // v126: 停戦は不戦協定とは別(戦争の一時停止・5ターン)
 let occ = {}, pacts = [], trust = {}, pactSel = PLAYER, lit = [], toastTimer = null, aid = [], encT = null, encSel = new Set(), pendingEnc = null;
 const pactName = (p) => (p.type === 'enc' ? `対${fname(p.t)}協定` : PN[p.type]);
 const involves = (p, f) => p.m.includes(f) || p.t === f;
@@ -2139,7 +2235,8 @@ const npcCounter = (c, d) => Math.round(defRemain(d, c) * NPC.counter +   // 反
   (N[c] || []).filter((x) => owner[x] === d && !occ[x]).reduce((t, x) => t + defRemain(d, x) * NPC.reinforce, 0) +
   aidAllies(d).reduce((t, g) => t + (N[c] || []).filter((x) => owner[x] === g).reduce((u, x) => u + defRemain(g, x) * NPC.reinforce * 0.5, 0), 0));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const facs = () => Object.keys(ownerIndex());
+let facsCache126 = null, facsCacheVer126 = -1;
+const facs = () => { if (facsCacheVer126 !== ownerVer) { facsCache126 = Object.keys(ownerIndex()); facsCacheVer126 = ownerVer; } return facsCache126; };   // v126: 毎回Object.keysしない
 const inPact = (a, b) => pacts.some((p) => p.m.includes(a) && p.m.includes(b));
 let giftTrust97 = {};   // v97: 勢力別の「贈与で積み上がった信頼度」
 const baseTrustOf97 = (f) => (trust[f] === undefined ? 50 : trust[f]);
@@ -2147,10 +2244,16 @@ const trustOf = (f) => Math.max(0, Math.min(100, baseTrustOf97(f) + (giftTrust97
 const addTrust = (f, d) => { if (d < 0) { const g123 = giftTrust97[f] || 0, cut123 = Math.min(g123, -d); giftTrust97[f] = g123 - cut123; d += cut123; } trust[f] = Math.max(0, Math.min(100, baseTrustOf97(f) + d)); };   // v123: 負の変動(協定破棄-30等)は贈与分から先に差し引く
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2000); }
 
-const RATE = { non: { 5: 0.03, 20: 0.125 }, aid: { 5: 0.12, 20: 0.25 }, enc: { 15: 0.05 } };   // 自身の資源の何%を相手に提出するか
+const RATE = { non: { 5: 0.03, 20: 0.125 }, aid: { 5: 0.12, 20: 0.25 }, enc: { 15: 0.05 }, cease: { 5: 0 } };   // 自身の資源の何%を相手に提出するか(停戦はRATEではなく相手の歳入10ターン分=v127)
+const CEASE_INCOME_TURNS127 = 10;   // v127: 停戦の対価は相手勢力の歳入(1ターン分)x10。金銭固定
+function ceaseCost127(to) { try { const v = incomeOf(to) * CEASE_INCOME_TURNS127; return Number.isFinite(v) && v > 0 ? v : 0; } catch (e) { return 0; } }   // incomeOfは後方で定義されるが、呼ばれるのは開始後のため問題ない
 const PAY = { money: '金銭', weapons: '武器(すべての種類)', tank: '戦車', air: '航空機' };
 const VAL = { w_gun: 0.05, w_gren: 0.02, w_heavy: 1, tank: 30, air: 200 };   // 価値(百万円換算・仮)
-const canPact = (a, b) => a !== b && !hostileF(a, b) && !facs().some((h) => (hostileF(a, h) && inAid(b, h)) || (hostileF(b, h) && inAid(a, h)));   // 敵対する市圏・その相互援護の相手とは結べない
+const aidPartners126 = (f) => pacts.filter((p) => p.type === 'aid' && p.m.includes(f)).map((p) => p.m.find((g) => g !== f)).filter(Boolean);
+// v126: 従来は全勢力(約1,660)を走査してinAidを確かめていたが、条件が成り立つのは
+// a/bどちらかの援護相手だけなので、その数件だけを見る(結果は同じ)。renderGameの度に
+// 隣接勢力ぶん呼ばれ、237町村・103ターンで数秒止まる主因だった。
+const canPact = (a, b) => a !== b && !hostileF(a, b) && !aidPartners126(b).some((h) => hostileF(a, h)) && !aidPartners126(a).some((h) => hostileF(b, h));   // 敵対する市圏・その相互援護の相手とは結べない
 function payment(type, pct) {   // 提出する量(自勢力の現在の在庫から)。v122: 負の資金・在庫では対価を負にしない
   const pos = (v) => Math.max(0, v || 0);
   if (type === 'money') return { money: pos(funds[PLAYER]) * pct };
@@ -2168,18 +2271,37 @@ function takePay(p, f) {   // 破棄されても戻らない。受け取った�
   });
   funds[f] = (funds[f] || 0) + payValue(paid); if (f !== PLAYER) addTrust(f, 2);   // v40: 対価の支払いで信頼度が少し上がる
 }
-const acceptP = (f, kind, val) => Math.min(0.95, Math.max(0.05, 0.2 + 0.6 * trustOf(f) / 100 + 0.2 * Math.min(1, val / (0.02 * (funds[f] || 0) + 1)) - (kind === 'aid' ? 0.1 : 0)));   // NPCの承認確率(信頼度と対価の大きさ)
+const acceptP = (f, kind, val) => Math.min(0.95, Math.max(0.05, 0.2 + 0.6 * trustOf(f) / 100 + 0.2 * Math.min(1, val / (0.02 * (funds[f] || 0) + 1)) - (kind === 'aid' ? 0.1 : 0) + (kind === 'cease' ? 0.15 : 0)));   // NPCの承認確率(信頼度と対価の大きさ。停戦は戦争を止める分だけ受けやすい)
 function pactSign(f, n, kind) { pacts.push({ type: kind, m: [PLAYER, f], end: turn + n }); addTrust(f, 5); invalidatePaths(); note(`自勢力と${fname(f)}が${PN[kind]}を締結(${n}ターン)`, 'p'); }
+let pactCool126 = {}, encCool126 = {};   // v126: 拒否された相手への再提案クールダウン(勢力/包囲網目標 -> 再提案可能ターン)。連打で受諾抽選を引き直す抜け穴の封鎖
+const PACT_COOL126 = 5;
 function proposePact(f, n, kind) {   // プレイヤーからの提案。相手(NPC)は確率で拒否できる
   if (!f || f === PLAYER || !members(f).length || inPact(PLAYER, f)) return;
-  if (!canPact(PLAYER, f)) { toast('敵対している市圏、またはその相互援護の相手とは協定を結べません'); return; }
-  const pct = RATE[kind][n], pay = payment($('pactP') ? $('pactP').value : 'money', pct), p = acceptP(f, kind, payValue(pay));
-  showDlg('【協定の提案】', `${fname(f)}へ${PN[kind]}(${n}ターン)を提案する。`, `<div class="row"><span>対価(自資源の${pct * 100}%)</span><b>${payText(pay)}</b></div><div class="row"><span>受諾の見込み</span><b>${Math.round(p * 100)}%</b></div><p class="sub">対価は、協定が破棄されても戻らない。相手は拒否することがある(拒否された場合、対価は支払われない)。</p>`,
-    [['提案する', () => { hideDlg(); if (inPact(PLAYER, f) || !canPact(PLAYER, f) || !members(f).length) { toast('状況が変わったため提案できません'); return; } if (Math.random() < p) { takePay(pay, f); pactSign(f, n, kind); } else { note(`${fname(f)}が${PN[kind]}の提案を拒否`, 'p'); if (typeof pactEvents !== 'undefined') { pactEvents.push(`${fname(f)}が${PN[kind]}の提案を拒否`); if (pactEvents.length > 50) pactEvents.splice(0, pactEvents.length - 50); } toast(`${fname(f)}が提案を拒否しました`); } refreshColors(); renderGame(); }, ''], ['やめる', hideDlg]], 'ally');
+  if (kind === 'cease') {   // v126: 停戦は戦争中の相手にだけ提案できる(5ターン固定)
+    n = 5;
+    if (!hostileF(PLAYER, f)) { toast('停戦は戦争中の相手にだけ提案できます'); return; }
+  } else if (!canPact(PLAYER, f)) { toast('敵対している市圏、またはその相互援護の相手とは協定を結べません'); return; }
+  if ((pactCool126[f] || 0) > turn) { toast(`${fname(f)}には拒否されたばかりのため、あと${pactCool126[f] - turn}ターンは再提案できません`); return; }   // v126: 連打封鎖
+  const pct = RATE[kind][n];
+  const ceaseCost = kind === 'cease' ? ceaseCost127(f) : 0;   // v127: 停戦の対価は相手の歳入10ターン分
+  if (kind === 'cease' && (funds[PLAYER] || 0) < ceaseCost) { toast(`停戦の対価${fmtM(ceaseCost)}(相手の歳入10ターン分)を支払う資金がありません(現在の資金${fmtM(funds[PLAYER] || 0)})`); return; }   // v127: 払えない場合は提案自体を止める(部分支払いで安く停戦できない)
+  const pay = kind === 'cease' ? { money: ceaseCost } : payment($('pactP') ? $('pactP').value : 'money', pct), p = acceptP(f, kind, payValue(pay));
+  const ceaseNote126 = kind === 'cease' ? '<p class="sub">停戦は5ターンだけ戦争を止めます。期間中は互いに攻撃・仮占領が進まず、満了すると戦争がそのまま再開します(中立には戻りません)。</p>' : '';
+  showDlg('【協定の提案】', `${fname(f)}へ${PN[kind]}(${n}ターン)を提案する。`, `<div class="row"><span>${kind === 'cease' ? '対価(相手の歳入10ターン分)' : `対価(自資源の${pct * 100}%)`}</span><b>${payText(pay)}</b></div><div class="row"><span>受諾の見込み</span><b>${Math.round(p * 100)}%</b></div>${ceaseNote126}<p class="sub">対価は、協定が破棄されても戻らない。相手は拒否することがある(拒否された場合、対価は支払われないが、信頼度が少し下がり、${PACT_COOL126}ターンは同じ相手に再提案できない)。</p>`,
+    [['提案する', () => { hideDlg();
+      if (inPact(PLAYER, f) || !members(f).length || (kind === 'cease' ? !hostileF(PLAYER, f) : !canPact(PLAYER, f))) { toast('状況が変わったため提案できません'); return; }
+      if ((pactCool126[f] || 0) > turn) { toast('拒否されたばかりのため再提案できません'); return; }   // v126: ダイアログ表示中の連打でも抽選を引き直せない
+      if (kind === 'cease' && (funds[PLAYER] || 0) < ceaseCost) { toast('停戦の対価を支払う資金が足りなくなったため提案できません'); return; }   // v127: ダイアログ表示中に資金を減らしても部分支払いにならない
+      if (Math.random() < p) { takePay(pay, f); pactSign(f, n, kind); }
+      else { pactCool126[f] = turn + PACT_COOL126; addTrust(f, -2); note(`${fname(f)}が${PN[kind]}の提案を拒否(${PACT_COOL126}ターン再提案不可・信頼度-2)`, 'p'); if (typeof pactEvents !== 'undefined') { pactEvents.push(`${fname(f)}が${PN[kind]}の提案を拒否`); if (pactEvents.length > 50) pactEvents.splice(0, pactEvents.length - 50); } toast(`${fname(f)}が提案を拒否しました(${PACT_COOL126}ターン再提案不可)`); }
+      refreshColors(); renderGame(); }, ''], ['やめる', hideDlg]], 'ally');
 }
 function encCands() {   // 対○○協定の目標(3町村以上)と、包囲に加われる市圏(目標と自勢力の両方に隣接)
   const mineAdj = adjFacs(PLAYER);
-  return facs().filter((t) => t !== PLAYER && members(t).length >= 3).map((t) => ({ t, ps: adjFacs(t).filter((g) => g !== PLAYER && mineAdj.includes(g) && rel[g] !== '敵対') })).filter((x) => x.ps.length >= 2);
+  // v126: 参加者はmineAdjの勢力で、目標はその参加者に隣接する勢力に限られる。
+  // 従来は全勢力についてadjFacsを計算していた(renderGameの度)。候補を絞っても結果は同じ。
+  const candT = [...new Set(mineAdj.flatMap((g) => adjFacs(g)))];
+  return candT.filter((t) => t !== PLAYER && members(t).length >= 3).map((t) => ({ t, ps: adjFacs(t).filter((g) => g !== PLAYER && mineAdj.includes(g) && rel[g] !== '敵対') })).filter((x) => x.ps.length >= 2);
 }
 function openEncModal(t, ps) {   // 締結前に、自陣営と目標のステータスを並べて確認する
   const side = [PLAYER, ...ps], tot = (fs, k) => fs.reduce((a, f) => a + sum(k, members(f)), 0);
@@ -2193,6 +2315,7 @@ function openEncModal(t, ps) {   // 締結前に、自陣営と目標のステ�
 }
 function modalDefault() { $('warningModal').classList.remove('ally'); $('warningTitle').textContent = '防衛能力低下の警告'; $('warningMsg').textContent = '防衛能力が著しく低下しています、続行しますか？'; $('warningContinue').textContent = '続行する'; }
 function signEnc(t, ps) {
+  if ((encCool126[t] || 0) > turn) { toast(`包囲網の参加を拒否されたばかりのため、あと${encCool126[t] - turn}ターンは同じ目標へ再提案できません`); return; }   // v126: 連打封鎖
   if (!members(t).length || ps.some((f) => !members(f).length)) return;
   ps = [...new Set(ps)].filter((f) => f !== PLAYER && f !== t).slice(0, 8);   // v122: 参加者の重複・上限
   if (ps.length < 2) { toast('包囲網には2市圏以上の参加が必要です'); return; }
@@ -2202,7 +2325,7 @@ function signEnc(t, ps) {
   if (ps.some((f) => trustOf(f) < TRUST_MIN)) { toast('信頼度が低く、包囲網に加われない市圏があります'); return; }
   if (ps.some((f) => !canPact(PLAYER, f))) { toast('敵対している市圏、またはその相互援護の相手は包囲網に加われません'); return; }
   const pay = payment($('pactP') ? $('pactP').value : 'money', RATE.enc[15] / ps.length), val = payValue(pay), refuse = ps.find((f) => Math.random() >= acceptP(f, 'enc', val));   // v122: 対価は合計で自資源の5%を参加者で分割(人数分だけ生成される抜け穴の封鎖)
-  if (refuse) { note(`${fname(refuse)}が包囲網への参加を拒否した`, 'p'); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(refuse)}が包囲網への参加を拒否`); toast(`${fname(refuse)}が参加を拒否しました`); return; }
+  if (refuse) { encCool126[t] = turn + PACT_COOL126; addTrust(refuse, -2); note(`${fname(refuse)}が包囲網への参加を拒否した(${PACT_COOL126}ターン再提案不可・信頼度-2)`, 'p'); if (typeof pactEvents !== 'undefined') pactEvents.push(`${fname(refuse)}が包囲網への参加を拒否`); toast(`${fname(refuse)}が参加を拒否しました(${PACT_COOL126}ターン再提案不可)`); return; }   // v126: 連打封鎖
   ps.forEach((f) => takePay(pay, f));   // 参加者すべてに自資源の5%ずつ提出(戻らない)
   pacts.push({ type: 'enc', t, m: [PLAYER, ...ps], end: turn + 15 }); invalidatePaths();
   ps.forEach((f) => { addTrust(f, 3); npcWars.add([f, t].sort().join('|')); });
@@ -2217,22 +2340,84 @@ function breakPacts(f) {   // 協定の強制破棄:相手と周囲の信頼度�
   note(`自勢力が${fname(f)}との協定を破棄(各勢力の信頼度が下がった)`, 'p');
 }
 
-function ensureOverlays() {
-  if (!map.getSource('m') || map.getLayer('pact-fill')) return;
-  map.addLayer({ id: 'pact-fill', type: 'fill', source: 'm', paint: { 'fill-color': ['coalesce', ['feature-state', 'pcol'], 'rgba(0,0,0,0)'], 'fill-opacity': 0.5 } }, 'line');
+const PCOL = { non: '#ff2fb3', aid: '#00e5a0', cease: '#ffb300', encT: '#b388ff', encS: '#ff1744' };   // v126: 地図の既存パレットに無い鮮やかな色。不戦=マゼンタ/援護=ミント/停戦=アンバー/包囲網対象=薄紫・包囲側=鮮紅(v127: パターン生成より前に定義)
+const PACT_KINDS127 = ['non', 'aid', 'cease', 'encT', 'encS'];
+function pactPatternImage127(mp, kind) {   // v127: 自治体の塗りとは別だと分かるパターン(透明地に色付き模様+暗い下地)
+  const id = 'pact-pat-' + kind;
+  try {
+    if (!mp.hasImage || mp.hasImage(id)) return id;
+    const S = 28, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d');
+    const draw = (style, w) => {
+      x.strokeStyle = style; x.fillStyle = style; x.lineWidth = w; x.lineCap = 'round';
+      const diag = (rev) => { [-S, 0, S].forEach((o) => { x.beginPath(); if (rev) { x.moveTo(o, 0); x.lineTo(o + S, S); } else { x.moveTo(o, S); x.lineTo(o + S, 0); } x.stroke(); }); };
+      if (kind === 'non') diag(false);            // 不戦: 斜線
+      else if (kind === 'aid') diag(true);        // 相互援護: 逆斜線
+      else if (kind === 'encT') { diag(false); diag(true); }   // 包囲網の対象: 格子
+      else if (kind === 'encS') { [7, 21].forEach((px) => { x.beginPath(); x.moveTo(px, 0); x.lineTo(px, S); x.stroke(); }); }   // 包囲側: 縦縞
+      else { [[0, 0], [S, 0], [0, S], [S, S], [14, 14]].forEach(([px, py]) => { x.beginPath(); x.arc(px, py, w * 0.95, 0, Math.PI * 2); x.fill(); }); }   // 停戦: 点
+    };
+    draw('rgba(0,0,0,0.55)', kind === 'encT' ? 6.5 : 9);   // 暗い下地でどの領土色の上でも模様が読める
+    draw(PCOL[kind], kind === 'encT' ? 3.6 : 5);
+    mp.addImage(id, x.getImageData(0, 0, S, S));
+  } catch (e) {}
+  return id;
 }
-const PCOL = { non: '#4d86c9', aid: '#3aa36b', encT: '#8a5cc4', encS: '#d0453b' };   // 不戦=青 / 援護=緑 / 包囲網の対象=紫・包囲側=赤
-const parts = (p) => (p.type === 'enc' ? [[p.t, 'encT'], ...p.m.map((f) => [f, 'encS'])] : p.m.map((f) => [f, p.type]));
-function applyPactHighlight() {
+function ensurePactLayers127(mp, source, prefix) {   // v127: 薄い色味+パターン+縁取り。ベタ塗り(旧fill-opacity0.9)はやめる
+  if (!mp || !mp.getSource || !mp.getSource(source) || mp.getLayer(prefix + 'pact-line')) return;
+  const before = prefix === '' ? (mp.getLayer('line') ? 'line' : undefined) : (mp.getLayer('admin-line') ? 'admin-line' : undefined);
+  if (!mp.getLayer(prefix + 'pact-fill')) mp.addLayer({ id: prefix + 'pact-fill', type: 'fill', source, paint: { 'fill-color': ['coalesce', ['feature-state', 'pcol'], 'rgba(0,0,0,0)'], 'fill-opacity': 0.16 } }, before);
+  PACT_KINDS127.forEach((k) => {
+    const lid = prefix + 'pact-pat-' + k;
+    if (!mp.getLayer(lid)) mp.addLayer({ id: lid, type: 'fill', source, paint: { 'fill-pattern': pactPatternImage127(mp, k), 'fill-opacity': ['case', ['==', ['feature-state', 'pk'], k], 0.95, 0] } }, before);
+  });
+  mp.addLayer({ id: prefix + 'pact-line', type: 'line', source, layout: { 'line-join': 'round' }, paint: { 'line-color': ['coalesce', ['feature-state', 'pcol'], 'rgba(0,0,0,0)'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.8, 9, 2.8, 12, 3.8], 'line-opacity': 0.95 } }, before);
+}
+function ensureOverlays() {
   if (!map.getSource('m')) return;
-  lit.forEach((c) => map.setFeatureState({ source: 'm', id: c }, { pcol: null })); lit = [];
-  pacts.filter((p) => involves(p, pactSel)).forEach((p) => parts(p).forEach(([f, k]) => {
-    if (p.type !== 'enc' && f === pactSel) return;
-    members(f).forEach((c) => { map.setFeatureState({ source: 'm', id: c }, { pcol: PCOL[k] }); lit.push(c); });
-  }));
+  ensurePactLayers127(map, 'm', '');
+}
+const parts = (p) => (p.type === 'enc' ? [[p.t, 'encT'], ...p.m.map((f) => [f, 'encS'])] : p.m.map((f) => [f, p.type]));
+let pactVizSig126 = '';
+function applyPactHighlight() {
+  // v126: 自勢力の協定相手は軍事マップに常時表示する(従来は外交タブで選択した勢力の分だけだった)。
+  // 外交タブで他勢力を選択している間は、その勢力の協定も重ねて表示する。
+  // 自治体ラベルにも同じ色の◆印を付けて二重に分かるようにする。レイヤーはv125のpact-fill位置のまま。
+  const adminReady127 = (() => { try { return !!(adminMap && adminMap.getSource && adminMap.getSource('admin-municipalities')); } catch (e) { return false; } })();
+  const sig126 = ownerVer + '|' + pactSel + '|' + (adminReady127 ? 'A' : '-') + '|' + pacts.map((p) => p.type + ':' + p.m.join(',') + ':' + (p.t || '') + ':' + p.end).join(';');
+  if (sig126 === pactVizSig126) return;   // 変わっていなければ再送しない(軽量化)
+  if (!map.getSource('m') && !adminReady127) return;
+  pactVizSig126 = sig126;
+  try { ensurePactLayers127(map, 'm', ''); } catch (e) {}
+  if (adminReady127) { try { ensurePactLayers127(adminMap, 'admin-municipalities', 'admin-'); } catch (e) {} }
+  lit.forEach((c) => { try { map.setFeatureState({ source: 'm', id: c }, { pcol: null, pk: null }); } catch (e) {} if (adminReady127) { try { adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, { pcol: null, pk: null }); } catch (e) {} } }); lit = [];
+  const mark126 = new Map();   // code -> 色(ラベル◆用)
+  const paint126 = (p, selfFac) => parts(p).forEach(([f, k]) => {
+    if (f === selfFac) return;   // 自分(選択勢力)の町村は塗らない
+    members(f).forEach((c) => {
+      if (owner[c] === PLAYER && selfFac === PLAYER) return;
+      try { map.setFeatureState({ source: 'm', id: c }, { pcol: PCOL[k], pk: k }); } catch (e) {}
+      if (adminReady127) { try { adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, { pcol: PCOL[k], pk: k }); } catch (e) {} }   // v127: 内政マップにも同じパターン+縁取り
+      if (!lit.includes(c)) lit.push(c);
+      mark126.set(c, PCOL[k]);
+    });
+  });
+  pacts.filter((p) => involves(p, PLAYER)).forEach((p) => paint126(p, PLAYER));
+  if (pactSel !== PLAYER) pacts.filter((p) => involves(p, pactSel) && !involves(p, PLAYER)).forEach((p) => paint126(p, pactSel));
+  // ラベルの◆印(変わった分だけDOMを触る)
+  try {
+    labels.forEach((l) => {
+      const col126 = l.code126 ? mark126.get(l.code126) : null;
+      const want126 = col126 || '';
+      if ((l._mark126 || '') === want126) return;
+      l._mark126 = want126;
+      l.el.innerHTML = want126 ? `<span style="color:${want126};text-shadow:0 0 3px #000,0 0 3px #000">◆</span>` + (l.name126 || '') : (l.name126 || l.el.textContent);
+    });
+  } catch (e) {}
 }
 function renderDiplo() {
-  let fs = facs().filter((f) => f === PLAYER || !started || facKnown(f)).sort((a, b) => members(b).length - members(a).length);   // v59: 未認知の勢力は一覧に出さない
+  const size126 = {}; facs().forEach((f) => { size126[f] = (ownerIndex()[f] || []).length; });   // v126: ソート比較の度にmembers()で複製しない
+  let fs = facs().filter((f) => f === PLAYER || !started || facKnown(f)).sort((a, b) => size126[b] - size126[a]);   // v59: 未認知の勢力は一覧に出さない
   if (!fs.includes(pactSel)) pactSel = PLAYER;
   { const top = fs.slice(0, 80); [PLAYER, pactSel].forEach((x) => { if (fs.includes(x) && !top.includes(x)) top.push(x); }); fs = top; }   // 選択欄は大きい勢力の上位80だけ(全国規模でも重くならないように)
   const adjF = [...new Set(mine().flatMap((c) => N[c] || []).map((c) => owner[c]))].filter((f) => f && f !== PLAYER);
@@ -2499,7 +2684,7 @@ const lbl = (o) => { const ab = o.armyBId ? armiesB.find((x) => x.id === o.armyB
 const mkF = (x, fac, label) => (typeof x === 'number'
   ? { troops: x, faction: fac, side: fac === PLAYER ? 'player' : 'npc', label: label || (fac === PLAYER ? '自軍' : fname(fac) + '軍') }
   : { troops: x.troops, faction: fOf(x), side: x.side, label: lbl(x), aidFrom: x.aidFrom, army: x });
-const hostileF = (f, g) => f !== g && !inPact(f, g) && (f === PLAYER ? rel[g] === '敵対' : g === PLAYER ? rel[f] === '敵対' : npcWars.has([f, g].sort().join('|')));
+const hostileF = (f, g) => f !== g && !inPact(f, g) && (f === PLAYER ? rel[g] === '敵対' : g === PLAYER ? rel[f] === '敵対' : npcWars.has(f < g ? f + '|' + g : g + '|' + f));   // v126: sort/joinの割当をやめる(キーは従来と同じ)
 // v33: 集結ゲート用。その勢力に敵対勢力(戦争相手)が1つでも存在するか
 function factionHasWar(f) { if (f === PLAYER) return Object.values(rel).some((r) => r === '敵対'); if (rel[f] === '敵対') return true; for (const k of npcWars) { const ab = k.split('|'); if (ab[0] === f || ab[1] === f) return true; } return false; }   // v102: 対プレイヤー(対戦では対ホスト)戦争も戦争中として数える
 const armyPos = (o) => posAt(o, o.progress || 0);
@@ -2921,13 +3106,17 @@ function stepWar() {
   pacts = pacts.filter((p) => {
     const dead = p.type === 'enc' && (!members(p.t).length || p.m.every((f) => (f === PLAYER ? !mine().length : !members(f).length)));
     if (p.end > turn && !dead) return true;
-    if (!dead && p.m.includes(PLAYER)) p.m.forEach((g) => { if (g !== PLAYER) addTrust(g, 3); }); if (!dead && window.mpPactExpiryTrust) mpPactExpiryTrust(p);   // v40: 協定を満了すると信頼度が上がる (人間勢力別)
+    if (!dead && p.type !== 'cease' && p.m.includes(PLAYER)) p.m.forEach((g) => { if (g !== PLAYER) addTrust(g, 3); }); if (!dead && p.type !== 'cease' && window.mpPactExpiryTrust) mpPactExpiryTrust(p);   // v40: 協定を満了すると信頼度が上がる (人間勢力別・停戦は対象外)
     removedPacts.push(p);
-    note(`${pactName(p)}が${dead ? '消滅' : '期限切れ'}`); return false;   // 期限切れ・対象の消滅・自陣営の全滅で破棄
+    note(p.type === 'cease' && !dead ? `${p.m.map(fname).join('と')}の停戦が満了し、戦争が再開した` : `${pactName(p)}が${dead ? '消滅' : '期限切れ'}`, p.type === 'cease' && p.m.includes(PLAYER) ? 'e' : 'n'); return false;   // 期限切れ・対象の消滅・自陣営の全滅で破棄
   });
   removedPacts.forEach((p) => pactExit(p));   // v40: 援護・包囲網の終了時は相手領内から即時退出
   if (typeof v65OnPactsRemoved === 'function') v65OnPactsRemoved(removedPacts);   // v65: 援軍は即座に解散
   if (removedPacts.length) invalidatePaths();
+  if (Math.random() < 0.03 && npcWars.size) {   // v126: NPC同士の停戦
+    const wk126 = [...npcWars].map((k) => k.split('|')).filter(([a, b]) => a !== PLAYER && b !== PLAYER && members(a).length && members(b).length && !inPact(a, b));
+    if (wk126.length) { const [a, b] = wk126[Math.floor(Math.random() * wk126.length)]; pacts.push({ type: 'cease', m: [a, b], end: turn + 5 }); invalidatePaths(); note(`${fname(a)}と${fname(b)}が停戦した(5ターン)`); }
+  }
   if (Math.random() < 0.08) {   // NPC同士の不戦協定
     const fs = facs().filter((f) => f !== PLAYER && !(window.mpIsHuman && mpIsHuman(f))), f = fs[Math.floor(Math.random() * fs.length)];
     const nb = f ? [...new Set(members(f).flatMap((c) => N[c] || []).map((c) => owner[c]))].filter((g) => g && g !== f && g !== PLAYER && !(window.mpIsHuman && mpIsHuman(g)) && !inPact(f, g) && !npcWars.has([f, g].sort().join('|')) && canPact(f, g)) : [];
@@ -4382,7 +4571,7 @@ function renderGame() {
   if (deferRender > 0) { pendingRender = true; return; }   // v19: ターン処理中は描画しない(最後にまとめて1回)
   updateCountryNames();
   const codes = mine();
-  $('turnInfo').textContent = started ? `ターン ${turn}・勢力 ${new Set(Object.values(owner)).size}` : '';
+  $('turnInfo').textContent = started ? `ターン ${turn}・勢力 ${facs().length}` : '';   // v126: 全owner走査をやめる
   { // v33: 季節バー(96ターン=1年、24ターンごとに春夏秋冬)
     const SEASONS = [['春', 'sprout', 'season-spring'], ['夏', 'sun', 'season-summer'], ['秋', 'leaf', 'season-autumn'], ['冬', 'snowflake', 'season-winter']];
     const yr = Math.floor(turn / TURNS_PER_YEAR) + 1, sn = SEASONS[Math.floor((turn % TURNS_PER_YEAR) / (TURNS_PER_YEAR / 4))];
@@ -4423,11 +4612,14 @@ function renderGame() {
   const pactedC = adjacentCodes.filter((c) => inPact(PLAYER, owner[c]) && rel[owner[c]] !== '敵対');
   const pactedHtml = `<details class="war-menu"><summary>協定締結中の地域（${pactedC.length}地域）</summary><div><p class="sub">協定を破棄して宣戦布告すると、各勢力の信頼度が下がります。</p><div class="chips scrollbox">${pactedC.map((c) => `<button class="chip" data-act="breakdeclare" data-v="${c}">${lab(c)}(協定締結中)</button>`).join('') || '<p>なし</p>'}</div></div></details>`;
   const pactable = [...new Set(adjacentCodes.map((c) => owner[c]))].filter((f) => rel[f] !== '敵対' && !inPact(PLAYER, f) && canPact(PLAYER, f));
+  const ceaseable126 = [...new Set(adjacentCodes.map((c) => owner[c]))].filter((f) => hostileF(PLAYER, f) && !inPact(PLAYER, f));   // v126: 停戦を提案できる戦争中の隣接勢力
   const cands = encCands();
   if (!cands.some((x) => x.t === encT)) { encT = cands[0] ? cands[0].t : null; encSel = new Set(); }
   const cand = cands.find((x) => x.t === encT);
   const pactMenu = `<details class="war-menu"><summary>協定</summary><div><h2>不戦協定・相互援護協定</h2><p class="sub">不戦協定は、結んでいる間お互いが宣戦布告の対象外になります。相互援護協定は、兵が足りないときに出撃ページから援護を要請できます。対価として自資源の一部を相手に提出します(不戦:5ターン3%・20ターン12.5%、相互援護:5ターン12%・20ターン25%、包囲網:15ターン5%を参加者全員へ)。破棄しても戻りません。相手は拒否することがあります。</p>` +
     (pactable.length ? `<div class="row"><select id="pactF">${pactable.map((f) => `<option value="${f}">${fname(f)}(信頼度${trustOf(f)})</option>`).join('')}</select><select id="pactK"><option value="non">不戦</option><option value="aid">相互援護</option></select><select id="pactT"><option value="5">5ターン</option><option value="20">20ターン</option></select></div><div class="row"><span>対価の種類</span><select id="pactP">${Object.keys(PAY).map((k) => `<option value="${k}">${PAY[k]}</option>`).join('')}</select></div><button class="sm" data-act="pact">協定を結ぶ</button>` : '<p>結べる相手がいません</p>') +
+    `<h2>停戦</h2><p class="sub">不戦協定とは別に、戦争中の相手へ5ターンの停戦を提案できます。期間中は互いに攻撃・仮占領が進まず、満了すると戦争がそのまま再開します。対価は相手の歳入10ターン分です。協定相手は自治体の塗りとは別のパターンと縁取りで示され、自治体ラベルに◆印が付きます(<span style="color:#ff2fb3">◆</span>不戦=斜線 <span style="color:#00e5a0">◆</span>相互援護=逆斜線 <span style="color:#ffb300">◆</span>停戦=点 <span style="color:#b388ff">◆</span>包囲網の対象=格子 <span style="color:#ff1744">◆</span>包囲側=縦縞)。</p>` +
+    (ceaseable126.length ? `<div class="row"><select id="ceaseF">${ceaseable126.map((f) => `<option value="${f}">${fname(f)}(信頼度${trustOf(f)}・対価${fmtM(ceaseCost127(f))})</option>`).join('')}</select></div><button class="sm" data-act="cease">停戦を提案(5ターン)</button>` : '<p>停戦を提案できる戦争中の隣接勢力がありません</p>') +
     `<h2>対○○協定(包囲網)</h2><p class="sub">3町村以上の市圏を目標に、自勢力と目標の両方に隣接する市圏を2〜4個選んで包囲網を組みます(最大15ターン)。</p>` +
     (cand ? `<div class="row"><select id="encT">${cands.map((x) => `<option value="${x.t}"${x.t === encT ? ' selected' : ''}>${fname(x.t)}(${members(x.t).length}町村)</option>`).join('')}</select></div><div class="chips">${cand.ps.map((g) => `<label class="chip"><input type="checkbox" class="encP" value="${g}"${encSel.has(g) ? ' checked' : ''}>${fname(g)}</label>`).join('')}</div><button class="sm" data-act="enc">対${fname(encT)}協定を結ぶ</button>` : '<p>結べる目標がありません</p>') + '</div></details>';
   const occMine = Object.keys(occ).filter((c) => owner[c] === PLAYER);
@@ -4633,6 +4825,7 @@ document.addEventListener('click', (e) => {
   if (act === 'fintab') { finTab = v; if (mapMode === 'investment') { setExtra('inv'); } else { setExtra(v === 'inv' && $('tab-fin').open ? 'inv' : xmode === 'inv' ? (wmOpen ? 'war' : null) : xmode); } renderFin(); return; }
   if (act === 'prepare') { closeAlert(true); return; }
   if (act === 'pact') { proposePact($('pactF').value, +$('pactT').value, $('pactK').value); refreshColors(); renderGame(); return; }
+  if (act === 'cease') { const cf126 = $('ceaseF'); if (cf126) proposePact(cf126.value, 5, 'cease'); refreshColors(); renderGame(); return; }   // v126: 停戦提案
   if (act === 'aid') {   // 相互援護協定の相手に援護を要請(仮占領中でも要請できるが、反撃には合流できない)
     aid = pacts.filter((p) => p.type === 'aid' && p.m.includes(PLAYER)).map((p) => p.m.find((f) => f !== PLAYER)).filter((f) => members(f).length).map((f) => ({ f, n: Math.floor(power(f) * AID_RATE) }));
     note(`援護を要請:${aid.map((x) => `${fname(x.f)} ${fmt(x.n)}人`).join('、') || 'なし'}`, 'p'); renderGame(); return;
@@ -4646,7 +4839,7 @@ document.addEventListener('click', (e) => {
   if (act === 'declare' || act === 'breakdeclare') {
     const fq = owner[v], brk = act === 'breakdeclare';
     if (!fq || fq === PLAYER) return;
-    if (rel[fq] === '敵対') { toast('すでに戦争中です'); return; }   // v116: 再宣戦で書類・信頼度低下を繰り返さない
+    if (rel[fq] === '敵対' && !(brk && inPact(PLAYER, fq))) { toast('すでに戦争中です'); return; }   // v116: 再宣戦で書類・信頼度低下を繰り返さない / v126: 停戦の破棄は敵対のままでも可能
     const strong = intelStage(v) >= 3 && power(fq) > power(PLAYER) * 1.5;   // v115: 兵力差警告は諜報で総戦力が判明(段階3以上)しているときのみ
     const go = () => {
       if (brk) breakPacts(fq);
@@ -8268,7 +8461,7 @@ lastNeut116: (typeof window !== 'undefined' && window.__lastNeut116) || {}, last
 espHome: typeof espHome!== 'undefined'? espHome: 0, espTarget: typeof espTarget!== 'undefined'? espTarget: null, espSub: typeof espSub!== 'undefined'? espSub: 'dispatch', espMen: typeof espMen!== 'undefined'? espMen: 50,
 npcSpy: typeof npcSpy!== 'undefined'? npcSpy: {},
 agri: null, loyalty: typeof loyalty!== 'undefined'? loyalty: {}, recDelay: typeof recDelay!== 'undefined'? recDelay: {},
-morale66, sabOps66, sabCool66, intelCool66, npcLoyalty66, npcLoyHit66, npcLoyAtk66, sabNpcCd66, sabSeq66, cold66, loyState66, indUsed124, indReturn124, hqEver124};   // v124: 産業人材台帳・本部設置済み記録
+morale66, sabOps66, sabCool66, intelCool66, npcLoyalty66, npcLoyHit66, npcLoyAtk66, sabNpcCd66, sabSeq66, cold66, loyState66, indUsed124, indReturn124, hqEver124, pactCool126, encCool126};   // v124: 産業人材台帳・本部設置済み記録 / v126: 協定再提案クールダウン
 try { obj.agri = clone67({ AGRI, npcFunds: typeof npcFunds!== 'undefined'? npcFunds: {}, contractSeq: typeof contractSeq!== 'undefined'? contractSeq: 0, agriLog: typeof agriLog!== 'undefined'? agriLog: []});} catch (e) { obj.agri = null; try { console.warn('農業状態の保存に失敗しました'); } catch (e2) {} }
 return obj;
 }
@@ -8302,6 +8495,7 @@ try { window.__lastNeut116 = S0.lastNeut116 || {}; } catch (e) {}
 try { if (typeof lastDeclareTurn !== 'undefined' && S0.lastDeclareTurn122) { Object.keys(lastDeclareTurn).forEach((k) => delete lastDeclareTurn[k]); Object.assign(lastDeclareTurn, S0.lastDeclareTurn122); } } catch (e) {}
 try { if (typeof pactEvents !== 'undefined' && Array.isArray(S0.pactEvents122)) { pactEvents.length = 0; pactEvents.push(...S0.pactEvents122); } } catch (e) {}
 pacts = S0.pacts || []; aid = S0.aid || []; encT = S0.encT || null; encSel = new Set(S0.encSel || []); pendingEnc = S0.pendingEnc || null;
+pactCool126 = S0.pactCool126 || {}; encCool126 = S0.encCool126 || {};   // v126
 branches = S0.branches || []; armiesB = S0.armiesB || []; mergePlans = S0.mergePlans || []; disbandingB = S0.disbandingB || [];
 (S0.deleg103 || []).forEach((id) => { const b = branches.find((x) => x.id === id); if (b) b.deleg = true; });   // v103: 旧セーブ(deleg103なし)は委任OFFのまま
 npcInv = S0.npcInv || {};   // v102 B18
@@ -10773,7 +10967,7 @@ function b114RelText(f) {
   const { ps, encT } = b114PactInfo(f);
   if (encT) return `包囲網の目標(残り${Math.max(0, encT.end - turn)}ターン)`;
   if (hostileF(PLAYER, f)) return '戦争中';
-  if (ps.length) return ps.map((p) => `${p.type === 'enc' ? '包囲網協定' : (PN[p.type] || p.type)}(残り${Math.max(0, p.end - turn)}ターン${p.end - turn <= 2 ? '・期限間近' : ''})`).join('・');
+  if (ps.length) return ps.map((p) => p.type === 'cease' ? `停戦中(残り${Math.max(0, p.end - turn)}ターンで戦争再開)` : `${p.type === 'enc' ? '包囲網協定' : (PN[p.type] || p.type)}(残り${Math.max(0, p.end - turn)}ターン${p.end - turn <= 2 ? '・期限間近' : ''})`).join('・');   // v126
   return '中立';
 }
 
@@ -10869,7 +11063,7 @@ function b114TownHtml(code) {
   if (isFoe(code)) h += `<div class="row"><span>攻撃可能地域</span><b style="color:#ff8a7a">隣接する敵対地域</b></div>` + b114Btns(`<button class="sm danger" data-act="target" data-v="${code}">攻撃目標に設定</button>`) + '<p class="sub">出撃は軍事マップの自軍マーカーをタップし「移動」でこの自治体を指定してください。</p>';   // v123: 宣戦タブから移設
   else if (hostileF(PLAYER, f)) h += '<div class="row"><span>攻撃可能地域</span><b>敵対中（自領に隣接していないため直接攻撃できません）</b></div>';
   const btns = [];
-  if (hostileF(PLAYER, f)) btns.push('<span class="sub">戦争中のため宣戦・協定はできません</span>');
+  if (hostileF(PLAYER, f)) btns.push('<span class="sub">戦争中です</span>', `<button class="sm" data-b114="pactCease" data-v="${f}">停戦を提案(5ターン・対価${fmtM(ceaseCost127(f))})</button>`);   // v126: 停戦は吹き出しからも提案できる
   else if (ps.length) btns.push(`<button class="sm danger" data-b114="breakAsk" data-v="${code}"${adjacent ? '' : ' disabled'}>協定破棄+宣戦</button>${adjacent ? '' : '<span class="sub">宣戦は隣接勢力のみ</span>'}`);
   else btns.push(`<button class="sm danger" data-b114="declareAsk" data-v="${code}"${adjacent ? '' : ' disabled'}>この自治体に宣戦布告をする</button>${adjacent ? '' : '<span class="sub">宣戦は隣接勢力のみ</span>'}`);   // v116: 軍事・内政どちらのマップでも常時表示
   // v116: 関係切替(中立⇔協力)は廃止
@@ -10990,6 +11184,7 @@ function b114Highlight() {
     adminMap.addLayer({ id: 'b114-cand-fill', type: 'fill', source: 'b114-cand', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0.4 } });
     adminMap.addLayer({ id: 'b114-cand-line', type: 'line', source: 'b114-cand', paint: { 'line-color': ['get', 'col'], 'line-width': 2.4 } });
   } else adminMap.getSource('b114-cand').setData({ type: 'FeatureCollection', features: feats });
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125: 配置候補は支部マーカーより下
 }
 function b114PlaceBannerText() {
   if (!b114Place) return null;
@@ -11130,6 +11325,7 @@ document.addEventListener('click', (e) => {
   if (act === 'factoryDemolishTab') { const f = factories.find((x) => String(x.id) === String(v)); if (f) danger(`${names[f.code]}の${FACTORY_TYPES[f.type || 'wpn'].n}を解体します。従業者は解放され、生産は止まります。建設費は戻りません。`, () => demolishFactory114(f.id)); return; }
   if (act === 'dlDemolishAsk') { const L = defLines.find((x) => x.id === +v); if (L) b114Refresh(b114AskHtml('防衛ラインの解体', `${L.midCode ? fullTown114(L.midCode) : ''}付近の防衛ライン(全長${L.km.toFixed(1)}km・守備兵${fmt(L.garrison)}人)を解体します。守備兵は帰還しますが、建設費は戻りません。`, `<button class="sm danger" data-oact="dlDemolish" data-v="${L.id}">解体する</button>`, `<button class="sm" data-b114="dlBack" data-v="${L.id}">やめる</button>`)); return; }
   if (act === 'dlBack') { const L = defLines.find((x) => x.id === +v); if (L) b114Refresh(b114DeflineHtml(L)); return; }
+  if (act === 'pactCease') { proposePact(v, 5, 'cease'); return; }   // v126: 停戦提案(吹き出し)
   if (act === 'pact') {
     const kind = (document.getElementById('b114PactK') || {}).value || 'non';
     const turns = +((document.getElementById('b114PactT') || {}).value || 5);
@@ -11502,11 +11698,11 @@ function b115PactLineFeats() {   // v123: 自勢力分に加え、諜報・認�
   pacts.forEach((p) => {
     const soon = p.end - turn <= 2 ? 1 : 0;
     if (p.type === 'enc') {
-      for (let i = 0; i < p.m.length; i++) for (let j = i + 1; j < p.m.length; j++) line123(p.m[i], p.m[j], '#3aa36b', soon, 0);
-      if (p.t) p.m.forEach((f) => line123(f, p.t, '#3aa36b', soon, 1));
+      for (let i = 0; i < p.m.length; i++) for (let j = i + 1; j < p.m.length; j++) line123(p.m[i], p.m[j], PCOL.encS, soon, 0);
+      if (p.t) p.m.forEach((f) => line123(f, p.t, PCOL.encT, soon, 1));
       return;
     }
-    if (p.m.length >= 2) line123(p.m[0], p.m[1], p.type === 'aid' ? '#3aa36b' : '#4d86c9', soon, 0);
+    if (p.m.length >= 2) line123(p.m[0], p.m[1], PCOL[p.type] || '#4d86c9', soon, p.type === 'cease' ? 1 : 0);   // v127: 線の色もパターン・◆印と対応(停戦はアンバー破線)
   });
   return feats;
 }
@@ -11518,8 +11714,11 @@ function b115UpdateRelations() {
       lg.__b115 = true;
       lg.innerHTML = '<label><input type="checkbox" id="b114LegendOn" checked> 外交表示</label>' +
         '<span><i style="background:transparent;border:3px solid #e03a2f"></i>敵対(太い赤縁取り)</span>' +
-        '<span><i style="background:#4d86c9"></i>不戦協定(判明している勢力同士の青線)</span>' +
-        '<span><i style="background:#3aa36b"></i>相互援護・包囲網(緑線・目標へ破線)</span>' +
+        '<span><i style="background:#ff2fb3"></i>不戦(斜線・マゼンタ線)</span>' +
+        '<span><i style="background:#00e5a0"></i>相互援護(逆斜線・ミント線)</span>' +
+        '<span><i style="background:#ffb300"></i>停戦(点・アンバー破線)</span>' +
+        '<span><i style="background:#b388ff"></i>包囲網の対象(格子)</span>' +
+        '<span><i style="background:#ff1744"></i>包囲側(縦縞)</span>' +
         '<span><i style="background:transparent;border:3px solid #ffcf3f"></i>仮占領中</span>' +
         '<span>中立は表示なし</span>' +
         '<span><i style="background:transparent;border:2px dashed #ffe14d"></i>協定期限2ターン以内</span>';
@@ -11555,6 +11754,8 @@ function b115UpdateRelations() {
     if (b115RelCache[c] !== st) { b115RelCache[c] = st; adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, { rel115: st }); }
   }
   try { adminMap.getSource('b115-pactlines').setData({ type: 'FeatureCollection', features: b115PactLineFeats() }); } catch (e) {}
+  try { applyPactHighlight(); } catch (e) {}   // v127: 内政マップの協定パターンも更新(署名が同じなら何もしない)
+  try { normalizeLayerOrder125(adminMap, LAYER_ORDER125_ADMIN); } catch (e) {}   // v125: 外交線は支部マーカーより下・範囲より上
 }
 try { updateB114Diplo = function () { b115UpdateRelations(); }; } catch (e) {}
 
@@ -13578,6 +13779,7 @@ document.addEventListener('click', (e) => {
     if (ba === 'musterPct') { stop(); const [bid, pct] = bv.split(':'); const br = facOfBranch(+bid); if (br) mp2Submit('muster', { branchId: br.id, amount: Math.floor(branchAvailTotal(br) * (+pct) / 100) }); return; }
     if (ba === 'borrowPct') { stop(); const [bid, pct] = bv.split(':'); const br = facOfBranch(+bid); if (br) mp2Submit('borrow', { branchId: br.id, amount: Math.floor(Math.min(borrowCapLeft(br), branchAvailTotal(br)) * (+pct) / 100) }); return; }
     if (ba === 'counterPct') { stop(); const [code, pct] = bv.split(':'); if (occ[code] && occ[code].noCounter) { toast('この占領では守備側が反撃に出ない展開です（反撃不可）'); return; } const amt = Math.floor(Math.max(0, typeof localPool === 'function' ? localPool(code) : availOf(PLAYER, code)) * (+pct) / 100); if (amt > 0) mp2Submit('counter', { code, troops: amt }); else toast('反撃に投入できる兵力がありません'); return; }
+    if (ba === 'pactCease') { stop(); const toC126 = mp2CanonFac(bv); const cost127 = ceaseCost127(toC126); if ((funds[PLAYER] || 0) < cost127) { toast(`停戦の対価${fmtM(cost127)}(相手の歳入10ターン分)を支払う資金がありません(現在の資金${fmtM(funds[PLAYER] || 0)})`); return; } mpConfirm('停戦の提案', `${fname(toC126)}へ停戦(5ターン)を提案します。期間中は互いに攻撃・仮占領が進まず、満了すると戦争が再開します。対価は${fmtM(cost127)}(相手の歳入10ターン分)で、拒否された場合は支払われませんが5ターン再提案できません。`, () => mp2Submit('pactPropose', { to: toC126, kind: 'cease', turns: 5, payType: 'money' })); return; }   // v127: 対価は相手の歳入10ターン分
     if (ba === 'pact') { stop(); const kindP = (document.getElementById('b114PactK') || {}).value || 'non'; const turnsP = +((document.getElementById('b114PactT') || {}).value || 5); const payP = (document.getElementById('b114PactPay') || {}).value || 'money'; const toP = mp2CanonFac(bv); mpConfirm('協定の提案', `${fname(toP)}へ${PN[kindP] || kindP}(${turnsP}ターン)を提案します。対価は協定が破棄されても戻りません。相手は拒否することがあります(拒否された場合、対価は支払われません)。`, () => mp2Submit('pactPropose', { to: toP, kind: kindP, turns: turnsP, payType: payP })); return; }
     if (ba === 'gift') { stop(); const amt = Math.floor(Number((document.getElementById('b114GiftAmt') || {}).value) || 0); if (amt > 0) { const toF = mp2CanonFac(bv); mpConfirm('資金贈与', `${fname(toF)}へ${fmtM(amt)}を贈与します。贈与した資金は戻りません。`, () => mp2Submit('gift', { to: toF, amt })); } else toast('贈与する金額を入力してください'); return; }
     if (ba === 'espDispatch') { stop(); const men = +((document.getElementById('b114EspMen') || {}).value || 50); espTarget = bv; espMen = men; if (typeof factionDistKm96 === 'function' && owner[bv] && factionDistKm96('P', owner[bv]) > 100) { toast('対象勢力は諜報の圏外です(勢力同士の最短距離が100kmを超えています)'); return; } mp2Submit('esp', { code: bv, men }); return; }
@@ -13736,6 +13938,15 @@ document.addEventListener('click', (e) => {
     e.stopPropagation(); e.preventDefault();
     const toP = mp2CanonFac(document.getElementById('pactF').value), kindP = document.getElementById('pactK').value, turnsP = +document.getElementById('pactT').value, payP = document.getElementById('pactP') ? document.getElementById('pactP').value : 'money';
     mpConfirm('協定の提案', `${fname(toP)}へ${PN[kindP] || kindP}(${turnsP}ターン)を提案します。対価は協定が破棄されても戻りません。相手は拒否することがあります(拒否された場合、対価は支払われません)。`, () => mp2Submit('pactPropose', { to: toP, kind: kindP, turns: turnsP, payType: payP }));
+    return;
+  }
+  if (act === 'cease') {   // v126: 停戦提案(宣戦タブ)
+    e.stopPropagation(); e.preventDefault();
+    const selC126 = document.getElementById('ceaseF'); if (!selC126) return;
+    const toC126 = mp2CanonFac(selC126.value);
+    const cost127 = ceaseCost127(toC126);
+    if ((funds[PLAYER] || 0) < cost127) { toast(`停戦の対価${fmtM(cost127)}(相手の歳入10ターン分)を支払う資金がありません(現在の資金${fmtM(funds[PLAYER] || 0)})`); return; }   // v127
+    mpConfirm('停戦の提案', `${fname(toC126)}へ停戦(5ターン)を提案します。期間中は互いに攻撃・仮占領が進まず、満了すると戦争が再開します。対価は${fmtM(cost127)}(相手の歳入10ターン分)で、拒否された場合は支払われませんが5ターン再提案できません。`, () => mp2Submit('pactPropose', { to: toC126, kind: 'cease', turns: 5, payType: 'money' }));
     return;
   }
   if (act === 'breakdeclare') {
@@ -14173,10 +14384,14 @@ function mp2ApplyOrder2(rec, player, o) {
       return true;
     }
     if (o.kind === 'pactPropose') {
-      const to = pl.to, kind = pl.kind === 'aid' ? 'aid' : 'non', n = +pl.turns === 20 ? 20 : 5;
+      const to = pl.to, kind = pl.kind === 'aid' ? 'aid' : pl.kind === 'cease' ? 'cease' : 'non', n = kind === 'cease' ? 5 : (+pl.turns === 20 ? 20 : 5);   // v126: 停戦は5ターン固定
       if (!to || to === fac || !members(to).length || inPact(fac, to)) return false;
-      if (!canPact(fac, to)) return false;
-      const pct = RATE[kind][n], pay = mp2PayOf(s, pl.payType || 'money', pct);
+      if (kind === 'cease' ? !hostileF(fac, to) : !canPact(fac, to)) return false;   // v126: 停戦は戦争中の相手だけ
+      s.pactCool126 = s.pactCool126 || {};
+      if ((s.pactCool126[to] || 0) > turn) return false;   // v126: 拒否後の再提案クールダウン(連打封鎖)
+      if ((MP2.proposals || []).some((x) => x.from === fac && x.to === to && (x.status === 'pending' || x.status === 'npc-pending'))) return false;   // v126: 同じ相手への未決提案は1件だけ(連打で抽選を増やせない)
+      const pct = RATE[kind][n], pay = kind === 'cease' ? { money: ceaseCost127(to) } : mp2PayOf(s, pl.payType || 'money', pct);   // v127: 停戦の対価は相手の歳入10ターン分(金銭固定)
+      if (kind === 'cease' && (funds[fac] || 0) < pay.money) return false;   // v127: 支払えない停戦提案は受け付けない
       MP2.proposals.push({ id: MP2.seq++, from: fac, to, kind, turns: n, pay, status: MP2.perFac[to] ? 'pending' : 'npc-pending', turn });
       note(`${player.name}が${fname(to)}へ${PN[kind]}(${n}ターン)を提案`, 'n');
       return true;
@@ -14185,6 +14400,7 @@ function mp2ApplyOrder2(rec, player, o) {
       const pr = MP2.proposals.find((x) => x.id === pl.id && x.status === 'pending');
       if (!pr || pr.to !== fac) return false;
       pr.status = o.kind === 'pactAccept' ? 'accepted' : 'rejected';
+      if (pr.status === 'rejected') { const fs126 = MP2.perFac[pr.from]; if (fs126) { fs126.pactCool126 = fs126.pactCool126 || {}; fs126.pactCool126[pr.to] = turn + 5; fs126.trust[pr.to] = Math.max(0, (fs126.trust[pr.to] === undefined ? 50 : fs126.trust[pr.to]) - 2); } }   // v126: 拒否後は5ターン再提案不可+信頼度-2
       return true;
     }
     if (o.kind === 'pactBreak') {
@@ -14282,6 +14498,9 @@ function mp2ApplyOrder2(rec, player, o) {
       if (inPact(fac, tE)) return false;
       if (pacts.some((pp) => pp.type === 'enc' && pp.t === tE)) return false;   // v122: 包囲網の重複禁止
       if (psE.some((g) => inPact(g, tE))) return false;   // v122: 目標と協定中の参加者は不可
+      s.encCool126 = s.encCool126 || {};
+      if ((s.encCool126[tE] || 0) > turn) return false;   // v126: 拒否後の再提案クールダウン
+      if ((MP2.encProps || []).some((x) => x.from === fac && x.t === tE && x.status === 'pending')) return false;   // v126: 同じ目標への未決提案は1件だけ
       MP2.encProps = MP2.encProps || [];
       MP2.encProps.push({ id: MP2.seq++, from: fac, t: tE, ps: psE, payType: pl.payType || 'money', accepts: [], rejects: [], status: 'pending', turn });
       note(`${player.name}が包囲網協定を提案した`, 'n');
@@ -14485,12 +14704,14 @@ function mp2NpcDeclare(fac, s) {
 // 隣接NPCの協定提案を全人間勢力へ通知の提案として届ける
 function mp2NpcPactProposal(fac, s) {
   if (Math.random() >= 0.05) return;
+  const ceaseCand127 = adjFacs(fac).filter((g) => g !== fac && !mpIsHuman(g) && members(g).length && !inPact(fac, g) && hostileF(fac, g));
   const cand = adjFacs(fac).filter((g) => g !== fac && !mpIsHuman(g) && members(g).length && !inPact(fac, g) && canPact(fac, g) && !hostileF(fac, g));
-  if (!cand.length) return;
-  const f = cand[Math.floor(Math.random() * cand.length)];
+  const f = (ceaseCand127.length && Math.random() < 0.5) ? ceaseCand127[Math.floor(Math.random() * ceaseCand127.length)] : (cand.length ? cand[Math.floor(Math.random() * cand.length)] : null);   // v127: 戦争中のNPCからは停戦の提案が来る
+  if (!f) return;
   if ((MP2.proposals || []).some((x) => x.status === 'pending' && x.from === f && x.to === fac)) return;
-  const kind = Math.random() < 0.6 ? 'non' : 'aid', n = Math.random() < 0.5 ? 5 : 20;
-  const amt = (funds[f] || 0) * RATE[kind][n];
+  const kind = hostileF(fac, f) ? 'cease' : (Math.random() < 0.6 ? 'non' : 'aid'), n = kind === 'cease' ? 5 : (Math.random() < 0.5 ? 5 : 20);
+  const amt = kind === 'cease' ? ceaseCost127(fac) : (funds[f] || 0) * RATE[kind][n];   // v127: NPCの停戦対価は相手(人間勢力)の歳入10ターン分
+  if (kind === 'cease' && (funds[f] || 0) < amt) return;   // v127: 対価を払えないNPCは停戦を提案しない
   MP2.proposals.push({ id: MP2.seq++, from: f, to: fac, kind, turns: n, pay: { money: amt }, status: 'pending', turn, npcFrom: true });
 }
 // NPC同盟勢力からの兵力借用要請を全人間勢力へ (受諾で借用軍が編成される)
@@ -14829,7 +15050,7 @@ function mpOpenInbox() {
       <div class="mp-row"><button class="mp-btn" data-mp2accept="pact" data-id="${pr.id}">受諾</button><button class="mp-btn sub" data-mp2reject="pact" data-id="${pr.id}">拒否</button></div></div>`;
       return;
     }
-    h += `<div class="mp-player" style="flex-direction:column;align-items:stretch"><span>${fname(mp2ViewFac(pr.from))}から${PN[pr.kind]}（${pr.turns}ターン）の提案。対価: ${payText(pr.pay)}</span>
+    h += `<div class="mp-player" style="flex-direction:column;align-items:stretch"><span>${fname(mp2ViewFac(pr.from))}から${PN[pr.kind]}（${pr.turns}ターン）の提案。対価: ${payText(pr.pay)}${pr.kind === 'cease' ? '（自勢力の歳入10ターン分）' : ''}</span>
       <div class="mp-row"><button class="mp-btn" data-mp2accept="pact" data-id="${pr.id}">受諾</button><button class="mp-btn sub" data-mp2reject="pact" data-id="${pr.id}">拒否</button></div></div>`;
   });
   trades.forEach((tr) => {
@@ -15088,8 +15309,8 @@ function mp2InvalidReason(player, o) {
   if (o.kind === 'factoryDemolish') return '対象の工場がありません';
   if (o.kind === 'back') return '対象の部隊が存在しません';
   if (o.kind === 'rel') return '関係を切り替えられません';
-  if (o.kind === 'pactPropose') { if (!pl.to || !members(pl.to).length) return '相手勢力が存在しません'; if (inPact(fac, pl.to)) return '既に協定を結んでいます'; if (!canPact(fac, pl.to)) return '敵対している勢力、またはその相互援護の相手とは協定を結べません'; }
-  if (o.kind === 'encPropose') { if (!pl.t || members(pl.t).length < 3) return '包囲網の目標は3町村以上の勢力が必要です'; const psV = [...new Set(pl.ps || [])].filter((g) => g && g !== fac && g !== pl.t && members(g).length); if (psV.length < 2 || psV.length > 4) return '包囲に加わる勢力を2〜4個選んでください'; if (inPact(fac, pl.t)) return '目標と協定を結んでいるため包囲できません'; }
+  if (o.kind === 'pactPropose') { if (!pl.to || !members(pl.to).length) return '相手勢力が存在しません'; if (inPact(fac, pl.to)) return '既に協定を結んでいます'; const st126 = MP2.perFac[fac]; if (st126 && st126.pactCool126 && (st126.pactCool126[pl.to] || 0) > turn) return '拒否されたばかりのため、しばらく再提案できません'; if ((MP2.proposals || []).some((x) => x.from === fac && x.to === pl.to && (x.status === 'pending' || x.status === 'npc-pending'))) return '同じ相手への提案が既に未決です'; if (pl.kind === 'cease') { if (!hostileF(fac, pl.to)) return '停戦は戦争中の相手にだけ提案できます'; if ((funds[fac] || 0) < ceaseCost127(pl.to)) return '停戦の対価(相手の歳入10ターン分)を支払う資金がありません'; } else if (!canPact(fac, pl.to)) return '敵対している勢力、またはその相互援護の相手とは協定を結べません'; }   // v126
+  if (o.kind === 'encPropose') { const stE126 = MP2.perFac[fac]; if (stE126 && stE126.encCool126 && (stE126.encCool126[pl.t] || 0) > turn) return '包囲網の参加を拒否されたばかりのため、しばらく再提案できません'; if ((MP2.encProps || []).some((x) => x.from === fac && x.t === pl.t && x.status === 'pending')) return '同じ目標への包囲網提案が既に未決です'; if (!pl.t || members(pl.t).length < 3) return '包囲網の目標は3町村以上の勢力が必要です'; const psV = [...new Set(pl.ps || [])].filter((g) => g && g !== fac && g !== pl.t && members(g).length); if (psV.length < 2 || psV.length > 4) return '包囲に加わる勢力を2〜4個選んでください'; if (inPact(fac, pl.t)) return '目標と協定を結んでいるため包囲できません'; }
   if (o.kind === 'tradeOffer') { if (!MP2.perFac[pl.to]) return '売買相手がプレイヤーではありません'; if (!AGRI[pl.k]) return '品目が不正です'; if (!(Math.floor(+pl.qty) > 0)) return '数量が不正です'; if (!(+pl.price >= AGRI[pl.k].price * 0.5 && +pl.price <= AGRI[pl.k].price * 2)) return '価格は市場価格の50〜200%の範囲内だけ成立します'; }
   if (o.kind === 'pactAccept' || o.kind === 'pactReject' || o.kind === 'tradeAccept' || o.kind === 'tradeReject' || o.kind === 'encAccept' || o.kind === 'encReject') return '対象の提案が既に期限切れ・成立済みです';
   return '解決時点で条件を満たしていませんでした';
@@ -15100,7 +15321,7 @@ function mp2ExecEnc(rec, results) {
     const fromPlayer = rec.players.find((p) => p.fac === ep.from);
     const pushRes = (ok, reason) => { if (fromPlayer) (results[fromPlayer.id] = results[fromPlayer.id] || []).push({ kind: 'encPropose', label: '包囲網協定の提案', ok, reason: reason || '' }); };
     const fromS = MP2.perFac[ep.from];
-    const fail = (reason) => { ep.status = 'failed'; pushRes(false, reason); };
+    const fail = (reason) => { ep.status = 'failed'; if (fromS && (ep.rejects.length || /拒否/.test(reason))) { fromS.encCool126 = fromS.encCool126 || {}; fromS.encCool126[ep.t] = turn + 5; } pushRes(false, reason); };   // v126: 拒否されたら5ターン再提案不可
     if (!fromS || fromS.eliminated) return fail('提案者が脱落しています');
     if (!members(ep.t).length || ep.ps.some((g) => !members(g).length)) return fail('参加勢力の状態が変わりました');
     if (ep.rejects.length) return fail('参加者に拒否されました');
@@ -15159,15 +15380,17 @@ function mp2ExecAccepted(rec, results) {
     if (pr.status === 'npc-pending') {
       const trustV = Math.min(100, 50 + (fromS.giftTrust[pr.to] || 0));
       const val = payValue(pr.pay);
-      const p = Math.min(0.95, Math.max(0.05, 0.2 + 0.6 * trustV / 100 + 0.2 * Math.min(1, val / (0.02 * (funds[pr.to] || 0) + 1)) - (pr.kind === 'aid' ? 0.1 : 0)));
-      if (Math.random() >= p) { pr.status = 'rejected'; note(`${fname(pr.to)}が${PN[pr.kind]}の提案を拒否`, 'n'); pushRes(false, '相手に拒否されました'); return; }
+      const p = Math.min(0.95, Math.max(0.05, 0.2 + 0.6 * trustV / 100 + 0.2 * Math.min(1, val / (0.02 * (funds[pr.to] || 0) + 1)) - (pr.kind === 'aid' ? 0.1 : 0) + (pr.kind === 'cease' ? 0.15 : 0)));   // v126: 停戦は受けやすい
+      if (Math.random() >= p) { pr.status = 'rejected'; if (fromS) { fromS.pactCool126 = fromS.pactCool126 || {}; fromS.pactCool126[pr.to] = turn + 5; fromS.trust[pr.to] = Math.max(0, (fromS.trust[pr.to] === undefined ? 50 : fromS.trust[pr.to]) - 2); } note(`${fname(pr.to)}が${PN[pr.kind]}の提案を拒否`, 'n'); pushRes(false, '相手に拒否されました(5ターン再提案不可)'); return; }   // v126: 連打封鎖
     }
     if (!members(pr.to).length || inPact(pr.from, pr.to)) { pr.status = 'failed'; pushRes(false, '協定を結べる状態ではありません'); return; }
     if (fromS) { if (!mp2TakePay(fromS, pr.pay, pr.to)) { pr.status = 'failed'; pushRes(false, '対価を支払えませんでした'); return; } }
     else { const amt = (pr.pay && pr.pay.money) || 0; if ((funds[pr.from] || 0) < amt) { pr.status = 'failed'; return; } funds[pr.from] -= amt; funds[pr.to] = (funds[pr.to] || 0) + amt; }
     pacts.push({ type: pr.kind, m: [pr.from, pr.to], end: turn + pr.turns });
-    if (pr.from === 'P' || pr.to === 'P') { const other = pr.from === 'P' ? pr.to : pr.from; if (rel[other] === '敵対') delete rel[other]; }
-    npcWars.delete([pr.from, pr.to].sort().join('|'));
+    if (pr.kind !== 'cease') {   // v126: 停戦は戦争状態を消さない(満了すると戦争が再開する)
+      if (pr.from === 'P' || pr.to === 'P') { const other = pr.from === 'P' ? pr.to : pr.from; if (rel[other] === '敵対') delete rel[other]; }
+      npcWars.delete([pr.from, pr.to].sort().join('|'));
+    }
     if (fromS) fromS.trust[pr.to] = Math.min(100, (fromS.trust[pr.to] === undefined ? 50 : fromS.trust[pr.to]) + 5);
     const toS = MP2.perFac[pr.to];
     if (toS) toS.trust[pr.from] = Math.min(100, (toS.trust[pr.from] === undefined ? 50 : toS.trust[pr.from]) + 5);
