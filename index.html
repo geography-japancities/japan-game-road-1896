@@ -537,7 +537,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <aside id="side" class="map-military">
   <h1>全国市町村征服ゲーム</h1>
   <div id="sideWarn" class="sub"></div>
-  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v127</div>
+  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v128</div>
   <div id="seasonBar" class="season-spring"><i data-lucide="sprout"></i><span id="seasonText">第1年・春</span><span id="seasonTurn" class="sub"></span></div>
   <div id="weatherBar"><span id="weatherText"></span></div>
 
@@ -4473,6 +4473,31 @@ function renderArmies() {   // v34: 軍隊タブ(軍の一覧と移動・合流�
   const newList = el.querySelector('.listbox.tall'); if (newList) newList.scrollTop = keepList;
 }
 const branchOpen = new Set(); let brOpenSeeded = false;   // v32: 支部カードの開閉状態を再描画後も保持する
+let armyListAll128 = true;   // v128: 徴兵タブ/ページの軍一覧は全支部表示が既定(falseで選択支部だけ)
+function armyListHtml128(groups, sel) {   // v128: 全支部の軍を支部見出し付きで一度に表示する
+  const total = groups.reduce((t, g) => t + g.list.length, 0);
+  const selN = sel ? sel.list.length : 0;
+  let h = `<h2>${armyListAll128 ? `全支部の軍隊（${total}隊）` : `この支部の軍隊（${selN}隊）`}</h2>`;
+  h += `<div class="chips brsel" style="position:sticky;top:0;z-index:5;background:#14171b;padding:4px 0 6px;margin:2px 0 4px">`
+    + `<button class="chip${armyListAll128 ? ' on' : ''}" data-oact="armyListAll" data-v="1" aria-pressed="${armyListAll128}" style="min-height:44px;padding:8px 14px">全支部を表示（${total}隊）</button>`
+    + `<button class="chip${armyListAll128 ? '' : ' on'}" data-oact="armyListAll" data-v="0" aria-pressed="${!armyListAll128}" style="min-height:44px;padding:8px 14px">この支部だけ（${selN}隊）</button></div>`;
+  h += '<p class="sub">移動・合流・解散・戦闘形式・部分解散は、ここか軍事マップの軍マーカー吹き出しから行えます。</p>';
+  if (!armyListAll128) return h + ((sel && sel.list.map(armyBRow).join('')) || '<p class="sub">この支部の軍隊はありません。</p>');
+  if (!total) return h + '<p class="sub">軍隊がありません。上の徴兵で集結してください。</p>';
+  groups.forEach((g) => {
+    const title = g.br ? (g.br.hq ? '🏯 ' : '⚑ ') + esc122(g.br.name) : '直轄（支部なし）';
+    h += `<h3 style="margin:10px 0 2px;font-size:13px">${title}（${g.list.length}隊）</h3>` + (g.list.map(armyBRow).join('') || '<p class="sub">軍隊はありません。</p>');
+  });
+  return h;
+}
+function refreshArmyLists128() {   // v128: 徴兵タブと徴兵ページの両方を、スクロール位置を保って再描画する
+  const side = $('side'), keepSide = side ? side.scrollTop : 0;
+  const box = document.querySelector('#b115Page .b115-page-box'), keepBox = box ? box.scrollTop : 0;
+  try { renderOrders(); } catch (e) {}
+  try { if (b115PageKind === 'muster') b115PageShow('muster', b115MusterHtml(b115MusterBranchId)); } catch (e) {}
+  if (side) side.scrollTop = keepSide;
+  const box2 = document.querySelector('#b115Page .b115-page-box'); if (box2) box2.scrollTop = keepBox;
+}
 function renderOrders() {
   const el = $('orders'); if (!el) return;
   if (!started) { el.innerHTML = '<p>開始後に表示されます</p>'; return; }
@@ -4501,8 +4526,10 @@ function renderOrders() {
       `<div class="muster-ctl"><div class="muster-num"><input type="number" class="mNum" data-b="${br.id}" min="0" max="${avail}" value="${Math.min(val, avail)}"> 人</div><div class="muster-pcts">${[10, 25, 50, 100].map((p) => `<button class="sm" data-oact="mPct" data-v="${br.id}:${p}">${p}%</button>`).join('')}</div><button class="sm muster-go" data-oact="muster" data-v="${br.id}">徴兵する</button></div>`
     : `<p class="sub">直轄の軍隊 ${list.length}隊(所属する支部が失われた軍隊)</p>`) +
     (br ? `<div class="row"><span>この支部への委任</span><span>${br.deleg ? '<b style="color:#6fd39a">委任中(自動で徴兵・出撃・防衛)</b>' : '委任OFF'} <button class="sm" data-oact="delegToggle" data-v="${br.id}" style="min-height:36px;padding:6px 10px">委任${br.deleg ? 'を解除' : 'する'}</button></span></div>` : '') +
-    `<h2>この支部の軍隊（${list.length}隊）</h2><p class="sub">移動・合流・解散・戦闘形式・部分解散は、ここか軍事マップの軍マーカー吹き出しから行えます。</p>` + (list.map(armyBRow).join('') || '<p class="sub">軍隊がありません。上の徴兵で集結してください。</p>') + '</div>';   // v123: 軍一覧を徴兵タブへ
+    armyListHtml128(groups, sel) + '</div>';   // v128: 全支部の軍を一度に表示(既定)。「この支部だけ」にも切り替え可
+  const side128 = $('side'), keepSide128 = side128 ? side128.scrollTop : 0;
   el.innerHTML = h;
+  if (side128) side128.scrollTop = keepSide128;   // v128: 再描画でスクロール位置を飛ばさない
 }
 /* ---------- 指示命令UIのイベント ---------- */
 document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.classList && d.classList.contains('branch-card') && d.dataset && d.dataset.br !== undefined) { const id = +d.dataset.br; if (d.open) branchOpen.add(id); else branchOpen.delete(id); } }, true);   // v32
@@ -4513,6 +4540,7 @@ document.addEventListener('click', (e) => {
   if (act === 'dlDemolish') { dlDemolish(+v); return; }
   if (act === 'armyBrSel') { armyBranchSel = v === 'all' ? 'all' : +v; const br3 = facOfBranch(+v); if (br3) { setMapMode('military'); try { const pt = armyPoint(br3.code); if (pt) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 9), duration: 800 }); } catch (e) {} showBranchFocus(br3); } renderArmies(); return; }
   if (act === 'brSel') { branchSelId = +v; const br2 = facOfBranch(+v); if (br2) { setMapMode('military'); try { const pt = armyPoint(br2.code); if (pt) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 9), duration: 800 }); } catch (e) {} showBranchFocus(br2); } renderOrders(); return; }
+  if (act === 'armyListAll') { armyListAll128 = v === '1'; refreshArmyLists128(); return; }   // v128: 全支部表示/この支部だけの切替(スクロール位置は保持)
   if (act === 'placeStart') {
     const elig = eligibleBranchTowns(PLAYER);
     if (!elig.length) { orderUI.placeMsg = '設置条件を満たす自治体がありません(条件:既存の本部・支部の統括範囲=道路2ホップの中には設置できません)。支部同士は最低2ホップ開けて設置します。'; note('統括支部を設置できる自治体がありません', 'e'); renderBranchTab(); return; }
@@ -4553,11 +4581,11 @@ document.addEventListener('click', (e) => {
     note(`合流を開始: ${list.length}隊が${names[mp.code]}へ集結する`, 'p');
     cancelOrderMode(); renderGame(); return;
   }
-  if (act === 'disband') { orderUI.disbandConfirm = +v; orderUI.partConfirm = null; renderArmies(); return; }
-  if (act === 'disbandNo') { orderUI.disbandConfirm = null; orderUI.partConfirm = null; renderArmies(); return; }
-  if (act === 'disbandOk') { const a = armiesB.find((x) => x.id === +v); orderUI.disbandConfirm = null; if (a) disbandArmyB(a); renderGame(); return; }
-  if (act === 'partDisband') { orderUI.partConfirm = v; orderUI.disbandConfirm = null; renderArmies(); return; }
-  if (act === 'partOk') { const [aid2, idx] = v.split(':'); const a = armiesB.find((x) => x.id === +aid2); orderUI.partConfirm = null; if (a) disbandPartB(a, +idx); renderGame(); return; }
+  if (act === 'disband') { orderUI.disbandConfirm = +v; orderUI.partConfirm = null; refreshArmyLists128(); return; }   // v128: 確認ボタンを徴兵タブ/ページに出す
+  if (act === 'disbandNo') { orderUI.disbandConfirm = null; orderUI.partConfirm = null; refreshArmyLists128(); return; }   // v128
+  if (act === 'disbandOk') { const a = armiesB.find((x) => x.id === +v); orderUI.disbandConfirm = null; if (a) disbandArmyB(a); renderGame(); refreshArmyLists128(); return; }   // v128: 徴兵ページ表示中も更新
+  if (act === 'partDisband') { orderUI.partConfirm = v; orderUI.disbandConfirm = null; refreshArmyLists128(); return; }   // v128
+  if (act === 'partOk') { const [aid2, idx] = v.split(':'); const a = armiesB.find((x) => x.id === +aid2); orderUI.partConfirm = null; if (a) disbandPartB(a, +idx); renderGame(); refreshArmyLists128(); return; }   // v128
 });
 document.addEventListener('input', (e) => {
   if (e.target.classList && e.target.classList.contains('mRange')) { orderUI.musterVal[e.target.dataset.b] = +e.target.value; const d = $('mv-' + e.target.dataset.b); if (d) { const br = facOfBranch(+e.target.dataset.b); d.textContent = `${fmt(+e.target.value)}人(集結 約${br ? musterTurnsFor(br, +e.target.value) : 0}ターン)`; } const num = document.querySelector(`.mNum[data-b="${e.target.dataset.b}"]`); if (num) num.value = e.target.value; }
@@ -11533,6 +11561,7 @@ try {
 
 /* ---------- 独立ページ(反撃・徴兵) ---------- */
 function b115PageShow(kind, html) {
+  const prevKind128 = b115PageKind;   // v128: 同じページの再表示かどうかを先に覚える
   b115PageKind = kind;
   let el = document.getElementById('b115Page');
   if (!el) {
@@ -11541,8 +11570,11 @@ function b115PageShow(kind, html) {
     document.body.appendChild(el);
     el.addEventListener('click', (e) => { if (e.target === el) b115PageClose(); });
   }
-  el.querySelector('.b115-page-box').innerHTML = html;
+  const box128 = el.querySelector('.b115-page-box');
+  const keep128 = (prevKind128 === kind && el.style.display !== 'none') ? box128.scrollTop : 0;   // v128: 同じページの再表示ではスクロール位置を保つ
+  box128.innerHTML = html;
   el.style.display = 'flex';
+  box128.scrollTop = keep128;
 }
 function b115PageClose() { const el = document.getElementById('b115Page'); if (el) el.style.display = 'none'; b115PageKind = null; b115CounterCode = null; }
 
@@ -11620,8 +11652,8 @@ function b115MusterHtml(branchId) {
     `<div class="muster-pcts">${[10, 25, 50, 100].map((p) => `<button class="sm" data-b115="musterPctSet" data-v="${br.id}:${p}">${p}%</button>`).join('')}</div>` +
     `<button class="sm muster-go" data-oact="muster" data-v="${br.id}">徴兵する</button></div>`;
   h += `<div class="row"><span>この支部への委任</span><span>${br.deleg ? '<b style="color:#6fd39a">委任中(自動で徴兵・出撃・防衛)</b>' : '委任OFF'} <button class="sm" data-oact="delegToggle" data-v="${br.id}">委任${br.deleg ? 'を解除' : 'する'}</button></span></div>`;
-  if (orphans.length) h += `<p class="sub">直轄(支部なし)の軍隊 ${orphans.length}隊</p>`;
-  h += `<h2>この支部の軍隊（${list.length}隊）</h2>` + (list.map(armyBRow).join('') || '<p class="sub">軍隊がありません。</p>');   // v123
+  const groups128 = [...mineB.map((b) => ({ br: b, list: armiesB.filter((a) => a.fac === PLAYER && a.branchId === b.id) })), ...(orphans.length ? [{ br: null, list: orphans }] : [])];
+  h += armyListHtml128(groups128, { br, list });   // v128: 徴兵ページでも全支部の軍を一度に表示(既定)
   h += '<div class="b114-btns"><button class="sm" data-b115="pageClose">閉じる</button></div>';
   return h;
 }
@@ -14000,7 +14032,7 @@ document.addEventListener('click', (e) => {
     if (oact === 'disbandOk') {
       e.stopPropagation(); e.preventDefault();
       mp2Submit('disband', { armyId: +t.getAttribute('data-v') });
-      orderUI.disbandConfirm = null; renderArmies();
+      orderUI.disbandConfirm = null; refreshArmyLists128();   // v128: 徴兵タブ/ページを更新(軍隊タブは廃止済み)
       return;
     }
   }
