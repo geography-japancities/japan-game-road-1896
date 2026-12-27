@@ -6,7 +6,7 @@
 <meta http-equiv="Expires" content="0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>市町村マップ(長野・岐阜・山梨)</title>
+<title>全国市町村征服ゲーム</title>
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
@@ -310,7 +310,9 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
   background: rgba(20,16,4,.96); border: 1px solid #c79a2e; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f5e9c8;
   box-shadow: 0 4px 14px rgba(0,0,0,.7); display: flex; gap: 10px; align-items: center; }
 #orderBar[hidden] { display: none; }
-#orderBar .ob-btns { display: flex; gap: 6px; margin-left: auto; }
+#orderBar .ob-btns { display: flex; gap: 6px; margin-left: auto; flex: 0 0 auto; }
+#orderBar button { white-space: nowrap; } /* v135: ボタン文字の縦潰れ防止 */
+@media (max-width: 720px) { #loyaltyLegend130 { bottom: calc(var(--mp-sheet, 94px) + 8px) !important; } } /* v135: 凡例を下部シートの上へ */
 #adminBanner { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(680px, calc(100% - var(--side-w, 340px) - 40px));
   background: rgba(20,16,4,.96); border: 1px solid #c79a2e; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #f5e9c8;
   box-shadow: 0 4px 14px rgba(0,0,0,.7); }
@@ -555,7 +557,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 </div>
 
 <div id="alert" hidden><div id="alertDoc" class="decl-doc" hidden></div><b id="alertText"></b><span class="alert-btns"><button class="sm" id="alertNo" data-act="hold">あとで見る</button><button class="sm" id="alertYes" data-act="prepare">徴兵・軍隊を開く</button></span></div>
-<div id="orderBar" hidden><span id="orderBarText"></span><span class="ob-btns"><button class="sm" id="orderBarOk">完了</button><button class="sm" id="orderBarCancel">キャンセル</button></span></div>
+<div id="orderBar" hidden><span id="orderBarText"></span><span class="ob-btns"><button class="sm" id="orderBarAlt134" hidden></button><button class="sm" id="orderBarOk">完了</button><button class="sm" id="orderBarCancel">キャンセル</button></span></div>
 <div id="adminBanner" hidden></div>
 <div id="warningModal" role="dialog" aria-modal="true" aria-labelledby="warningTitle">
   <div class="modal-box">
@@ -573,7 +575,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <aside id="side" class="map-military">
   <h1>全国市町村征服ゲーム</h1>
   <div id="sideWarn" class="sub"></div>
-  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v132</div>
+  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v135</div>
   <div id="seasonBar" class="season-spring"><i data-lucide="sprout"></i><span id="seasonText">第1年・春</span><span id="seasonTurn" class="sub"></span></div>
   <div id="weatherBar"><span id="weatherText"></span></div>
 
@@ -1002,7 +1004,7 @@ let adminRangeSel = null;   // v27: 統括範囲は選択中の支部・本部�
 function updateAdminStates() {
   if (!geo || !adminMap.getSource('admin-municipalities')) return;
   const elig = new Set(started ? eligibleBranchTowns(PLAYER) : []);
-  for (const c in owner) { const stA = { own: colorOf(owner[c]), elig: elig.has(c), fog: !!(started && typeof fogActive === 'function' && fogActive() && !fogKnown(c)) }, keyA = owner[c] + '|' + stA.own + '|' + stA.elig + '|' + stA.fog; if (adminFsCache[c] !== keyA) { adminFsCache[c] = keyA; adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, stA); } }   // v59: 内政マップでも未認知は霧   // v46: 変わった自治体だけ更新
+  for (const c in owner) { const stA = { own: colorOf(owner[c]), elig: elig.has(c), fog: !!(started && typeof fogActive === 'function' && fogActive() && !fogKnown(c) && !(typeof fogRevealed133 === 'function' && fogRevealed133(c)))   /* v133 */ }, keyA = owner[c] + '|' + stA.own + '|' + stA.elig + '|' + stA.fog; if (adminFsCache[c] !== keyA) { adminFsCache[c] = keyA; adminMap.setFeatureState({ source: 'admin-municipalities', id: c }, stA); } }   // v59: 内政マップでも未認知は霧   // v46: 変わった自治体だけ更新
   // 支部ごとの指示範囲(全勢力)を重ねる
   const byCode = {}; geo.features.forEach((f) => { byCode[f.properties.__code] = f; });
   const feats = [];
@@ -1700,7 +1702,7 @@ let fsCache = {};   // 直前に地図へ送った色(変わった町村だけ�
    従来は重なり順が「初めて使った順」で決まり、防衛ラインが軍マーカーの上・支部範囲強調や
    広域円がマーカーの上・内政の道路/鉄道が支部マーカーの上、といった逆転が起こり得た。
    ここで順序を一元管理し、順序が違う時だけ並べ替える(正しければmoveLayerしない=v121方針)。
-   霧は経路/軍/支部/防衛ラインより上・仮占領の縞より下(従来仕様)、農業輸送ルートは
+   霧は経路/軍/支部/防衛ラインより上。仮占領の縞は領土色の直上(経路・軍・霧より下、v133)、農業輸送ルートは
    農業モード表示中のみ最上部付近(v99)、対戦の自軍計画線は最上部(従来仕様)。 */
 const LAYER_ORDER125_MAIN = [
   'bg', 'fill', 'pact-fill', 'pact-pat-non', 'pact-pat-aid', 'pact-pat-cease', 'pact-pat-encT', 'pact-pat-encS', 'pact-line', 'terrain-hillshade', 'water-lake', 'water-river', 'sea-links-line',
@@ -1711,8 +1713,8 @@ const LAYER_ORDER125_MAIN = [
   'deflines-casing', 'deflines-line', 'dl-hl-line', 'deflines-hit',
   'armies-edge', 'armies-sym', 'armies-label114', 'armies-dots', 'branches114-sym',
   'fog-fill', 'fog-line', 'fog-glow',
-  // occL-*(仮占領の縞)は霧の直上。順序表では接頭辞でこの位置に置く
-  'intel-marks-c', 'start-pick-c', 'agri-route-line', 'agri-route-label', 'mp-plan-line'
+  // occL-*(仮占領の縞)は branch-focus-line の直上=経路・軍・霧より下(v133)。順序表では接頭辞で置く
+  'mp-terr130-fill', 'mp-terr130-line', 'intel-marks-c', 'start-pick-c', 'agri-route-line', 'agri-route-label', 'mp-plan-line'
 ];
 const LAYER_ORDER125_ADMIN = [
   'admin-bg', 'admin-fill', 'admin-pact-fill', 'admin-pact-pat-non', 'admin-pact-pat-aid', 'admin-pact-pat-cease', 'admin-pact-pat-encT', 'admin-pact-pat-encS', 'admin-pact-line', 'terrain-hillshade', 'admin-water-lake', 'admin-water-river',
@@ -1725,7 +1727,7 @@ const LAYER_ORDER125_ADMIN = [
   'admin-fog-fill', 'admin-fog-line', 'admin-fog-glow'
 ];
 function layerRank125(id, order) {
-  if (id.startsWith('occL-')) return order.indexOf('fog-glow') + 0.5;   // 縞は霧の直上
+  if (id.startsWith('occL-')) return order.indexOf('branch-focus-line') + 0.5;   // v133: 縞は領土色の上・経路/軍/霧の下
   const i = order.indexOf(id);
   return i < 0 ? -1 : i;   // 未知のレイヤーは順序判定から外す(勝手に動かさない)
 }
@@ -2761,11 +2763,14 @@ const WPN = {   // 製品。工場は1種類で、能力(100ポイント/ター�
   air: { n: '航空機', pt: 800, wt: 0, cap: 1 },
   ship: { n: '船舶', pt: 200, wt: 0, cap: 1 }
 };
-const FACTORY = { staff: 60, crew: 40, turns: 3 };   // 配置する製造従業者・標準の建設従業者・その人数での建設ターン(仮)
+const FACTORY = { staff: 60, crew: 40, turns: 3 };   // 配置する製造従業者・進捗基準人数・その人数での建設ターン
+const FACTORY_CREW133 = 120;   // v133: 建設人数は120人固定(進捗は crew/40*100/3 なので1ターンで完成)
 const factoryCost = () => 0.5 + (initialIncome || incomeOf(PLAYER)) * 1.5;   // v34: 工場建設費も初期固定
 const FACTORY_TYPES = { wpn: { n: '武器工場', size: 10, need: 'factory' }, ship: { n: '船舶工場', size: 30, need: 'ship' }, tank: { n: '戦車工場', size: 80, need: 'tank' }, air: { n: '航空機工場', size: 80, need: 'air' } };   // v35: 工場の種別と敷地面積(ha)。武器工場≦船舶工場<戦車・航空機工場
 const indOf = (code) => { const v = indLandData[code]; return v ? { A: v[0], B: v[1] } : { A: 0, B: 0 }; };   // A=工業地域+工業専用地域 / B=その他(可住地面積の余り等)
-const indUsed = (code) => { const u = { a: 0, b: 0 }; factories.forEach((f) => { if (f.code === code) { u.a += f.useA || 0; u.b += f.useB || 0; } }); return u; };
+let __indUsedCache133 = null, __indUsedVer133 = -1;
+const indUsedAll133 = () => { const ver = factories.length + ':' + (factories.length ? factories[factories.length - 1].id : 0); if (__indUsedCache133 && __indUsedVer133 === ver) return __indUsedCache133; const m = {}; factories.forEach((f) => { const u = m[f.code] || (m[f.code] = { a: 0, b: 0 }); u.a += f.useA || 0; u.b += f.useB || 0; }); __indUsedCache133 = m; __indUsedVer133 = ver; return m; };   // v133: 自治体×工場の全走査を1回集計に
+const indUsed = (code) => indUsedAll133()[code] || { a: 0, b: 0 };
 const indFree = (code) => { const t = indOf(code), u = indUsed(code); return { A: Math.max(0, t.A - u.a), B: Math.max(0, t.B - u.b) }; };
 const indSummary = (list) => { let all = 0, used = 0; list.forEach((c) => { const v = indOf(c), u = indUsed(c); all += v.A + v.B; used += u.a + u.b; }); return { all, used, free: all - used }; };
 const isCoastal = (code) => seaLinks.some((l) => String(l.a) === code || String(l.b) === code);
@@ -2831,14 +2836,48 @@ function buildFactory(code, crew, type) {
   if (type === 'ship' && !isCoastal(code)) { toast('船舶工場は海沿いの自治体にのみ建設できます'); return; }
   const free = indFree(code);
   if (free.A + free.B < ft.size) { toast(`工業用地が足りません(必要 ${ft.size}ha・${names[code]}の空き ${(free.A + free.B).toFixed(1)}ha)`); return; }
-  crew = Math.max(10, Math.floor(crew) || FACTORY.crew);
+  crew = FACTORY_CREW133;   // v133: 建設人数は120人固定(入力値によらない)
   const mFree = sum('mfg_female_workers', mine()) - factories.length * FACTORY.staff, cFree = sum('construction_female_workers', mine()) - factories.filter((f) => f.state === 'build').reduce((t, f) => t + f.crew, 0);
   if (mFree < FACTORY.staff || cFree < crew) { toast('製造従業者か建設従業者が足りません'); return; }
   const c = factoryCost(); if ((funds[PLAYER] || 0) < c) { toast(`建設費(${fmtM(c)})が足りません`); return; }
   funds[PLAYER] -= c;
   const useA = Math.min(free.A, ft.size), useB = ft.size - useA;   // 工業・工専の敷地を優先して使い、足りなければその他の用地を使う
   factories.push({ id: ++fseq, code, type, tier: useB <= 0 ? 1 : 2, useA, useB, buffBonus: ((typeof regionBuffs!== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[code]) || 0) * 0.03, state: 'build', prog: 0, crew, haltUntil: 0});;
-  note(`${names[code]}に${ft.n}の建設を開始(建設従業者${crew}人・敷地${ft.size}ha${useB <= 0 ? '・工業地域の敷地のため生産効率+15%' : ''}${((typeof regionBuffs !== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[code]) || 0) ? '・製造業バフで生産効率+' + Math.round(regionBuffs.shipments[code] * 3) + '%' : ''})`, 'p');
+  if (!window.__fbuildQuiet133) note(`${names[code]}に${ft.n}の建設を開始(建設従業者${crew}人・敷地${ft.size}ha${useB <= 0 ? '・工業地域の敷地のため生産効率+15%' : ''}${((typeof regionBuffs !== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[code]) || 0) ? '・製造業バフで生産効率+' + Math.round(regionBuffs.shipments[code] * 3) + '%' : ''})`, 'p');
+  return true;
+}
+/* v133: 工場一括建設。mode: '1'|'10'|'land'(工業用地Aの限界まで)|'all'(可能面積A+Bの限界まで)。
+   土地・資金・製造従業者・建設従業者(120人/棟)の全上限で頭打ちし、制限要因を返す。 */
+function factoryBatchPlan133(code, type, mode) {
+  type = FACTORY_TYPES[type] ? type : 'wpn'; const ft = FACTORY_TYPES[type];
+  const free = indFree(code);
+  const want = mode === 'land' ? Math.floor(free.A / ft.size) : mode === 'all' ? Math.floor((free.A + free.B) / ft.size) : Math.max(1, Math.floor(+mode) || 1);
+  const cost = factoryCost();
+  const mFree = sum('mfg_female_workers', mine()) - factories.length * FACTORY.staff;
+  const cFree = sum('construction_female_workers', mine()) - factories.filter((f) => f.state === 'build').reduce((t, f) => t + f.crew, 0);
+  const caps = [
+    ['土地', Math.floor((free.A + free.B) / ft.size)],
+    ['資金', cost > 0 ? Math.floor((funds[PLAYER] || 0) / cost) : 9999],
+    ['製造従業者', Math.floor(mFree / FACTORY.staff)],
+    ['建設従業者', Math.floor(cFree / FACTORY_CREW133)],
+  ];
+  let n = want, limit = null;
+  caps.forEach(([k, v]) => { if (v < n) { n = v; limit = k; } });
+  return { want, n: Math.max(0, n), limit, cost, total: Math.max(0, n) * cost, freeA: free.A, freeB: free.B };
+}
+function buildFactories133(code, type, mode) {
+  type = FACTORY_TYPES[type] ? type : 'wpn'; const ft = FACTORY_TYPES[type];
+  if (!eff[ft.need]) { toast(`投資で「${INV.find((x) => x.k === ft.need).n}」を解放する必要があります`); return 0; }
+  if (!mine().includes(code)) { toast('自勢力の自治体にのみ建設できます'); return 0; }
+  if (type === 'ship' && !isCoastal(code)) { toast('船舶工場は海沿いの自治体にのみ建設できます'); return 0; }
+  const plan = factoryBatchPlan133(code, type, mode);
+  if (plan.n <= 0) { toast(`建設できません(${plan.limit || '土地'}が上限です。工業用地の空き ${(plan.freeA + plan.freeB).toFixed(1)}ha・必要 ${ft.size}ha/棟)`); return 0; }
+  let built = 0; window.__fbuildQuiet133 = true;
+  try { for (let i = 0; i < plan.n; i++) { if (buildFactory(code, FACTORY_CREW133, type)) built++; else break; } } finally { window.__fbuildQuiet133 = false; }
+  note(`${names[code]}に${ft.n}を${built}棟建設開始(建設従業者${FACTORY_CREW133}人×${built}・敷地${ft.size * built}ha・建設費${fmtM(plan.cost * built)}${plan.limit && built < plan.want ? '・' + plan.limit + 'が上限' : ''})`, 'p');
+  if (plan.limit && built < plan.want) toast(`${built}棟建設しました(${plan.limit}が上限のため希望数に届きません)`);
+  else toast(`${ft.n}を${built}棟建設開始しました`);
+  return built;
 }
 function warImpact(c, level) { if (window.mpWarImpact) { try { mpWarImpact(c, level); } catch (e) {} }   // 戦闘・占領のとき、その町村と周辺の工場が停止し、一部は破壊される(level 0=通常戦闘 1=殲滅戦闘 2=占領)
   const r = { halted: 0, destroyed: 0 };
@@ -3485,11 +3524,8 @@ function updateOcc() {   // v19: 仮占領の塗りは旧仕様(占領側の色�
   pairs.forEach((pair) => {
     const [a, b] = pair.split('|'), id = 'occL-' + a.replace('#', '') + '-' + b.replace('#', '');
     if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'occ', filter: ['==', ['get', 'pair'], pair], paint: { 'fill-pattern': occImage(a, b), 'fill-opacity': 0.95 } });
-    // v121: 縞は霧(fog-fill)より上。ただし順序が既に正しければ moveLayer しない
-    try {
-      const _ls = map.getStyle().layers.map((l) => l.id), _fi = _ls.indexOf('fog-fill'), _oi = _ls.indexOf(id);
-      if (_fi >= 0 && _oi >= 0 && _oi < _fi) { if (_ls[_fi + 1]) map.moveLayer(id, _ls[_fi + 1]); else map.moveLayer(id); }
-    } catch (e) {}
+    // v133: 縞は経路・軍・霧より下。正規順序へ寄せる(正しければmoveLayerしない)
+    try { normalizeLayerOrder125(map, LAYER_ORDER125_MAIN); } catch (e) {}
   });
   // v120: 自軍が仮占領中/自領が仮占領中の町村は認知済みにして霧で隠さない
   try { if (typeof knownSet !== 'undefined' && knownSet) Object.keys(occ).forEach((c) => { if (occ[c].by === PLAYER || owner[c] === PLAYER) knownSet.add(c); }); } catch (e) {}
@@ -3940,7 +3976,7 @@ if (army.state!== 'standby') return false;   // v122: 移動中・集結中・�
   }
   { // v30: 宣戦布告なき出兵の禁止。移動先の所有者が戦争状態でも協定中でもない他勢力なら、出兵と同時に宣戦布告する
     const tg = owner[target];
-    if (tg && tg !== army.fac && !inPact(army.fac, tg) && !hostileF(army.fac, tg)) {
+    if (tg && tg !== OUT132 && tg !== army.fac && !inPact(army.fac, tg) && !hostileF(army.fac, tg)) {   // v133: 範囲外へ宣戦しない
       if (tg === PLAYER) {
         if (turn < 6) return false;   // v123: 序盤6ターンのみ対プレイヤー出兵をしない
         if (window.__lastNeut116 && turn - (window.__lastNeut116[army.fac] ?? -99) < 30) return false;   // v116: 停戦直後の再侵攻・再宣戦をしない
@@ -4077,10 +4113,15 @@ function syncArmiesB() {
     return owner[a.code] === a.fac || a.state === 'standby';
   });
   keepArr97.forEach((a) => { if (a.detSerial94 !== undefined && !preSync98.has(a) && !a.opGone && (a.troops || 0) > 0 && !armiesB.includes(a)) armiesB.push(a); });   // v98: 回収は「filter中に新規生成された生存分隊」だけ。除去済みの死んだ軍隊(兵力0以下・op消失・既存隊)を復活させない   // v97: 分隊の取りこぼし防止
-  { const mpIds = new Set(mergePlans.map((m) => m.id)); armiesB.forEach((a) => { if (a.mergePlanId && !mpIds.has(a.mergePlanId)) a.mergePlanId = null; if (a.pendingMerge && !mpIds.has(a.pendingMerge)) a.pendingMerge = null; }); }   // v34: 消えた合流計画への参照を掃除
+  { const mpIds = new Set(mergePlans.map((m) => m.id)); armiesB.forEach((a) => { if (a.mergePlanId && !mpIds.has(a.mergePlanId)) a.mergePlanId = null; if (a.pendingMerge && !mpIds.has(a.pendingMerge)) a.pendingMerge = null; });
+    // v133: 合流指示のリセット対策。計画(armyIds)を正とし、到着・再描画等で
+    // mergePlanId/pendingMerge が外れた対象軍へ計画参照を復元する。
+    mergePlans.forEach((mp) => { (mp.armyIds || []).forEach((id) => { const a = armiesB.find((x) => x.id === id); if (!a || a.mergePlanId === mp.id) return; if (a.state === 'standby' || a.state === 'moving' || a.state === 'occupying') { a.mergePlanId = mp.id; if (a.state !== 'standby') a.pendingMerge = mp.id; } }); });
+  }   // v34: 消えた合流計画への参照を掃除
   mergePlans = mergePlans.filter((mp) => {
     const inv = armiesB.filter((a) => a.mergePlanId === mp.id);
-    if (inv.length < 2) { inv.forEach((a) => { a.mergePlanId = null; a.pendingMerge = null; }); return false; }   // v15: 残り1隊以下なら合流は取り消し、軍隊を自由にする
+    const alive133 = (mp.armyIds || []).filter((id) => armiesB.some((a) => a.id === id && (a.troops || 0) > 0)).length;   // v133
+    if (inv.length < 2 && alive133 < 2) { inv.forEach((a) => { a.mergePlanId = null; a.pendingMerge = null; }); return false; }   // v15: 残り1隊以下なら取消 / v133: 参照が外れただけでは消さない
     if (inv.every((a) => a.state === 'standby' && a.code === mp.code)) { completeMerge(mp); return false; }
     // v15: 合流地点へ向かっていない待機軍隊は向かわせる。到達経路がなければ合流から外す
     inv.forEach((a) => { if (a.state === 'standby' && a.code !== mp.code && !a.opId) { if (!moveArmyB(a, mp.code, mp.id)) { a.mergePlanId = null; a.pendingMerge = null; } } });
@@ -4355,7 +4396,7 @@ function delegAutoDeclare131(br, cfg) {   // 上限(端数繰り越し)まで、
   else cfg.credit = Math.min(Math.max(1, cfg.declLimit), (cfg.credit || 0) + cfg.declLimit);
   let declared = 0;
   while (cfg.credit >= 1) {
-    const cands = delegFrontier131(br).filter((x) => !hostileF(br.fac, owner[x.t]) && !inPact(br.fac, owner[x.t]) && delegKnown103(br.fac, x.t));
+    const cands = delegFrontier131(br).filter((x) => inScope132(x.t) && owner[x.t] !== OUT132 && !hostileF(br.fac, owner[x.t]) && !inPact(br.fac, owner[x.t]) && delegKnown103(br.fac, x.t));   // v133: 範囲外へ自動宣戦しない
     if (!cands.length) break;
     cands.forEach((x) => { x.key = delegAdvKey131(br, cfg, x); });
     cands.sort((a, b) => (a.key[0] - b.key[0]) || (a.key[1] - b.key[1]) || (a.key[2] - b.key[2]));
@@ -4704,7 +4745,28 @@ function clearRangeSel131() {   // v131: 統括範囲の選択解除(両マッ�
   try { if (typeof updateAdminStates === 'function' && adminMap && adminMap.getSource && adminMap.getSource('admin-municipalities')) updateAdminStates(); } catch (e) {}
 }
 /* ---------- 指示バー ---------- */
-function showOrderBar(text, okLabel) { $('orderBarText').textContent = text; $('orderBarOk').textContent = okLabel || '完了'; $('orderBar').hidden = false; }
+function showOrderBar(text, okLabel) { $('orderBarText').textContent = text; $('orderBarOk').textContent = okLabel || '完了'; $('orderBar').hidden = false; const _alt134 = $('orderBarAlt134'); if (_alt134) { _alt134.hidden = true; _alt134.onclick = null; } }   // v134: 切替ボタンは既定で隠す
+/* v134: 敵軍マーカー選択時の「その自治体へ攻め込む」と「敵軍を追う」の明示切替。
+   クリックした自治体(clickedCode)を優先し、追跡は経路上の敵軍を押した時か
+   切替ボタンで選んだ時だけにする。進行0%(出発地にいる敵軍)は出発地への進攻。 */
+function orderTarget134(clickedCode, o2) {
+  const from = String(o2.from), to = String(o2.to);
+  if (clickedCode === to) return { target: to, chase: false };   // 目的地を押したら目的地へ
+  if (clickedCode === from || (o2.progress || 0) <= 0) return { target: from, chase: false };   // 敵軍がいる自治体へ攻め込む
+  return { target: to, chase: true };   // 経路上の敵軍=迎撃のため目的地へ
+}
+function showMoveTarget134(an, o2, clickedCode, sel) {
+  orderUI.target = sel.target;
+  const alt = $('orderBarAlt134');
+  if (sel.chase) {
+    showOrderBar(`${an ? an.name : '軍隊'}の移動目標: 敵軍「${lbl(o2)}」を追い、その目的地 ${names[o2.to]} へ移動します${moveCapText97(an, o2.to)}(よければ「完了」)`, '完了');
+    if (alt && clickedCode && clickedCode !== String(o2.to)) { alt.textContent = `${names[clickedCode]}へ攻め込む`; alt.hidden = false; alt.onclick = () => showMoveTarget134(an, o2, clickedCode, { target: clickedCode, chase: false }); }
+  } else {
+    const atFrom = sel.target === String(o2.from);
+    showOrderBar(`${an ? an.name : '軍隊'}の移動先: ${names[sel.target]}${atFrom ? `(敵軍「${lbl(o2)}」がいる自治体へ攻め込みます)` : ''}${moveCapText97(an, sel.target)}(よければ「完了」)`, '完了');
+    if (alt && String(o2.to) !== sel.target) { alt.textContent = '敵軍を追う'; alt.hidden = false; alt.onclick = () => { if (!fogKnown(String(o2.to))) { toast('敵軍の目的地はまだ認知していません'); return; } showMoveTarget134(an, o2, clickedCode, { target: String(o2.to), chase: true }); }; }
+  }
+}
 function hideOrderBar() { const b = $('orderBar'); if (b) b.hidden = true; }
 function cancelOrderMode() { orderUI.mode = null; orderUI.armyId = null; orderUI.target = null; orderUI.mergeStep = 0; orderUI.mergePoint = null; orderUI.mergeSel = new Set(); hideOrderBar(); try { closeArmyBubble112(); } catch (e) {} try { updateArmyMarkers(); } catch (e) {} }   // v113: 吹き出しと選択色も片付ける
 $('orderBarCancel').addEventListener('click', () => { if (lineUI.active) { cancelLinePlacement(); renderGame(); return; } cancelOrderMode(); renderGame(); });
@@ -4736,8 +4798,8 @@ map.on('click', 'fill', (e) => {
     const hit = map.queryRenderedFeatures(bb, { layers: ['armies-sym'] })[0];
     if (hit) {
       const p = hit.properties;
-      if (p.kind === 'op') { const o2 = [...ops, ...npcOps].find((x) => x.id === p.oid); if (o2 && fOf(o2) !== PLAYER && fogKnown(o2.to)) { orderUI.target = o2.to; const an = armiesB.find((x) => x.id === orderUI.armyId); showOrderBar(`${an ? an.name : '軍隊'}の移動目標: 敵軍「${lbl(o2)}」を追い、その目的地 ${names[o2.to]} へ移動します${moveCapText97(an, o2.to)}(よければ「完了」)`, '完了'); return; } }
-      else if (p.kind === 'ab') { const a = armiesB.find((x) => x.id === Number(p.aid)); if (a && a.fac !== PLAYER && (a.state === 'standby' || a.state === 'muster')) { orderUI.target = a.code; const an = armiesB.find((x) => x.id === orderUI.armyId); showOrderBar(`${an?.name || '軍隊'}の移動先: ${names[a.code]}(敵軍隊 ${a.name} を目標に迎撃)${moveCapText97(an, a.code)} よければ「完了」`, '完了'); return; } }
+      if (p.kind === 'op') { const o2 = [...ops, ...npcOps].find((x) => x.id === p.oid); if (o2 && fOf(o2) !== PLAYER) { const an = armiesB.find((x) => x.id === orderUI.armyId); const sel134 = orderTarget134(String(code), o2); if (sel134.chase && !fogKnown(String(o2.to))) { /* 目的地未認知なら追跡にせずクリックした自治体へ */ sel134.target = String(code); sel134.chase = false; } showMoveTarget134(an, o2, String(code), sel134); return; } }   // v134: クリックした自治体優先(出発地=攻め込む/経路上=追う)
+      else if (p.kind === 'ab') { const a = armiesB.find((x) => x.id === Number(p.aid)); if (a && a.fac !== PLAYER && (a.state === 'standby' || a.state === 'muster') && String(a.code) === String(code)) { orderUI.target = a.code; const an = armiesB.find((x) => x.id === orderUI.armyId); showOrderBar(`${an?.name || '軍隊'}の移動先: ${names[a.code]}(敵軍隊 ${a.name} を目標に迎撃)${moveCapText97(an, a.code)} よければ「完了」`, '完了'); return; } }   // v134: 待機敵軍もその自治体を押した時だけ迎撃目標(隣の自治体クリックはその自治体へ)
     }
   }
   if (orderUI.mode === 'delegDir131') { const br = facOfBranch(orderUI.delegBranchId131); if (br) { const a = cen(br.code), b = cen(code); if (a && b) { const deg = (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360; delegCfgSet131(br, 'dir', deg); if (window.mpDelegCfgHook131) window.mpDelegCfgHook131(br, 'dir', String(Math.round(deg))); toast(`${br.name}の進行方向を${DELEG_DIR131[Math.round(deg / 45) % 8]}(${Math.round(deg)}度)に設定しました`); } } cancelOrderMode(); renderGame(); return; }   // v131: 方角はマップから指定
@@ -5128,7 +5190,7 @@ document.addEventListener('click', (e) => {
   if (act === 'muster') { const br = facOfBranch(+v); if (br) { startMuster(PLAYER, br.id, orderUI.musterVal[br.id] ?? Math.floor(branchAvailTotal(br) / 2)); renderGame(); } return; }
   if (act === 'musterAll') { const pct = +v; branches.filter((x) => x.fac === PLAYER).forEach((br) => { const av = branchAvailTotal(br); if (av > 0) startMuster(PLAYER, br.id, Math.floor(av * pct / 100)); }); renderGame(); return; }
   if (act === 'mPct') { const [bid, pct] = v.split(':'); const br = facOfBranch(+bid); if (br) orderUI.musterVal[br.id] = Math.floor(branchAvailTotal(br) * (+pct) / 100); renderOrders(); return; }
-  if (act === 'move') { const a = armiesB.find((x) => x.id === +v); if (a && a.state === 'standby') { a.mergePlanId = null; a.pendingMerge = null; orderUI.mode = 'move'; orderUI.armyId = a.id; orderUI.target = null; setMapMode('military'); try { const pt = armyPoint(a.code); if (pt) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 9.5), duration: 800 }); } catch (e) {} showOrderBar(`${a.name}の移動先を軍事マップでクリックしてください(敵軍のマーカーをクリックすると、その軍隊を目標にできます)`, '完了'); } return; }
+  if (act === 'move') { const a = armiesB.find((x) => x.id === +v); if (a && a.state === 'standby') { a.mergePlanId = null; a.pendingMerge = null; orderUI.mode = 'move'; orderUI.armyId = a.id; orderUI.target = null; setMapMode('military'); try { const pt = armyPoint(a.code); if (pt) map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 9.5), duration: 800 }); } catch (e) {} showOrderBar(`${a.name}の移動先を軍事マップでクリックしてください(敵軍がいる自治体をクリックするとそこへ攻め込み、移動中の敵軍マーカーをクリックすると追跡できます)`, '完了'); } return; }
   if (act === 'bubbleMerge') { const a = armiesB.find((x) => x.id === +v); if (a && a.fac === PLAYER && (a.state === 'standby' || a.state === 'moving')) { const br112 = facOfBranch(a.branchId); orderUI.mode = 'mergeArmies'; orderUI.mergeStep = 2; orderUI.mergePoint = owner[a.code] === PLAYER ? a.code : (br112 ? br112.code : a.code); orderUI.mergeSel = new Set([a.id]); setMapMode('military'); updateArmyMarkers(); mergeBar113(); } return; }   // v113: 地図でも軍を選べる
   if (act === 'mergeStart') { orderUI.mode = 'mergePoint'; orderUI.mergeStep = 1; orderUI.mergeSel = new Set(); setMapMode('military'); showOrderBar('合流地点を自領内からクリックしてください', '完了'); return; }
   if (act === 'mergeCancel') { cancelOrderMode(); renderGame(); return; }
@@ -5187,7 +5249,7 @@ function renderGame() {
   const retGoing = retSum(retList.filter((d) => turn < (d.restAt ?? d.atTurn))), retRest = retSum(retList.filter((d) => turn >= (d.restAt ?? d.atTurn)));
   const reservedB = armiesB.filter((a) => a.fac === PLAYER && (a.state === 'muster' || a.state === 'standby')).reduce((t, a) => t + a.troops, 0);   // v13: 集結中・待機中の支部軍隊は使用済み
   const free = Math.max(0, poolOut() - deployed - reservedB - unavail());
-  const adjacentCodes = [...new Set(codes.flatMap((c) => [...(N[c] || []), ...((typeof polyAdjFile !== 'undefined' && polyAdjFile && polyAdjFile[c]) || []), ...(hasShips() ? seaNeighbors(c) : [])]))].filter((c) => owner[c] && owner[c] !== PLAYER);   // v111: 飛び地も宣戦・攻撃候補に出す
+  const adjacentCodes = [...new Set(codes.flatMap((c) => [...(N[c] || []), ...((typeof polyAdjFile !== 'undefined' && polyAdjFile && polyAdjFile[c]) || []), ...(hasShips() ? seaNeighbors(c) : [])]))].filter((c) => owner[c] && owner[c] !== PLAYER && owner[c] !== OUT132 && inScope132(c));   // v111: 飛び地も候補 / v133: 範囲外は宣戦・外交候補に出さない
   // 宣戦布告候補は隣接する他勢力。中立・協力を問わず宣戦布告すれば必ず敵対化する。
   const declareTargets = adjacentCodes.filter((c) => rel[owner[c]] !== '敵対' && !inPact(PLAYER, owner[c]));
   const foes = adjacentCodes.filter(isFoe);
@@ -5234,7 +5296,7 @@ function renderGame() {
 
   { const bp = battleHtml.split(/(?=<details class="war-menu"><summary>宣戦布告)|(?=<details class="war-menu"><summary>協定<\/summary>)|(?=<h2>攻撃可能地域<\/h2>)|(?=<h2>戦闘中<\/h2>)|(?=<h2>仮占領されている地域<\/h2>)|(?=<h2>接近中の敵軍<\/h2>)|(?=<h2>隣接勢力との関係<\/h2>)/);
     const unwrap65 = (sx) => (sx || '').replace(/^<details class="war-menu"><summary>[\s\S]*?<\/summary><div>/, '').replace(/<\/div><\/details>$/, '');   // v65: タブ内の同名メニューを開いて二重構造を解消
-    $('status').innerHTML = started && bp.length >= 8 ? bp[0].split('<dl')[0] + bp[6] + '<hr class="b115-hr"><h2>兵の内訳</h2>' + aliveHtml : battleHtml;   // v115: 戦闘状況は接近中の敵軍+兵の内訳のみ
+    $('status').innerHTML = started && bp.length >= 8 ? bp[0].split('<dl')[0] + bp[6] + '<hr class="b115-hr"><h2>生存兵と損失</h2>' + aliveHtml : battleHtml;   // v115: 戦闘状況は接近中の敵軍+兵の内訳のみ
     $('declare').innerHTML = started && bp.length >= 8 ? bp[1] : '';   // v123: 攻撃可能地域/目標はタブから外し自治体吹き出しへ移した
     $('diploPact').innerHTML = '<p class="sub">外交は内政マップの色分け(戦争・協定・包囲網・期限)で全体を把握し、自治体をクリックした吹き出しでも宣戦・協定・贈与・援軍借用ができます。ここでは協定の残りターン確認と提案・贈与のフォームを残しています。</p>' + (started && typeof pactStatusHtml65 === 'function' ? pactStatusHtml65() : '') + (started && bp.length >= 8 ? unwrap65(bp[2]) : '') + (typeof giftSectionHtml97 === 'function' ? giftSectionHtml97() : ''); try { bindGift97(); } catch (e) {} }
   $('deflines').innerHTML = defLinePanelHtml();
@@ -5251,8 +5313,8 @@ function renderGame() {
     `<div class="row"><span>戦争で破壊された工場(累計)</span><b>${fLost}棟</b></div>` +
     `<h2>製品の在庫 / 1ターンの生産</h2>${Object.keys(WPN).map((k) => { const on = eff[k], out = on ? (po[k] || 0) : 0, isW = ['w_gun', 'w_gren', 'w_heavy'].includes(k), nf = factories.filter((f) => f.type === k).length; return `<div class="row"><span>${WPN[k].n}${on ? '' : '(未解放)'}</span><span>${on ? (isW ? `配分 <input type="number" class="alloc" data-k="${k}" min="0" max="100" value="${alloc[k] ?? 100}" style="width:56px">` : `専用工場 ${nf}棟`) : ''}</span><b>${fmt(Math.floor(wstock[k] || 0))} / +${out.toFixed(out < 10 ? 2 : 0)}</b></div>`; }).join('')}` +
     `<h2>工場の一覧</h2><div class="listbox">${factories.map((f) => `<div class="row"><span>${names[f.code]}・${FACTORY_TYPES[f.type || 'wpn'].n}${f.tier === 1 ? '(工業用地+15%)' : ''}</span><b>${f.state === 'build' ? `建設中(${Math.round(f.prog)}%・${f.crew}人)` : f.state === 'halt' ? `停止中(T${f.haltUntil}まで)` : '稼働中'}</b> <button class="sm danger" data-b114="factoryDemolishTab" data-v="${f.id}">解体</button></div>`).join('') || '<p>なし</p>'}</div>` +
-    `<h2>工場を建てる</h2><p class="sub">建設費 ${fmtM(factoryCost())}・製造従業者${FACTORY.staff}人。建設には工業用地の敷地が必要です(武器工場${FACTORY_TYPES.wpn.size}ha／船舶工場${FACTORY_TYPES.ship.size}ha／戦車・航空機工場${FACTORY_TYPES.tank.size}ha)。船舶工場は海沿いの自治体のみ。工業地域・工業専用地域の敷地に建てると生産効率+15%(投資の速度倍率と和で計算)。建設従業者を多く割り当てるほど早く完成します(${FACTORY.crew}人で${FACTORY.turns}ターン)。建設地は下のリストのほか、内政マップで自領の自治体をクリックしても選べます。</p>` +
-    (eff.factory? `<div class="row"><select id="fSort66"><option value="land"${typeof fSort66!== 'undefined' && fSort66 === 'land'? ' selected': ''}>工業用地の順</option><option value="build"${typeof fSort66 === 'undefined' || fSort66 === 'build'? ' selected': ''}>工場建設可能総面積の順</option><option value="buff"${typeof fSort66!== 'undefined' && fSort66 === 'buff'? ' selected': ''}>製造バフの順</option></select><select id="fCode">${factoryCodesSorted(codes).map((c) => { const fr = indFree(c); return `<option value="${c}"${c === factorySelCode(codes) ? ' selected' : ''}>${names[c]}(工業用地の空き${(fr.A + fr.B).toFixed(0)}ha${(typeof regionBuffs!== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[c])? '・製造バフ+' + Math.round(regionBuffs.shipments[c] * 3) + '%': ''})</option>`; }).join('')}</select><select id="fType">${Object.entries(FACTORY_TYPES).map(([k, v]) => `<option value="${k}"${eff[v.need] ? '' : ' disabled'}${k === factorySel.type ? ' selected' : ''}>${v.n}(${v.size}ha)${eff[v.need] ? '' : '・未解放'}</option>`).join('')}</select><span><input id="fCrew" type="number" min="10" value="${FACTORY.crew}" style="width:64px">人</span><button class="sm" data-act="fbuild">建設</button></div><div class="row"><button class="sm" data-b114="factoryPlaceStart">内政マップで種類固定・連続配置</button><span class="sub">上の種類・建設従業者で固定し、候補地クリックでどんどん建てます</span></div>` : '<p class="sub">財政・投資の投資ツリー(製造)で「工場」を解放すると建てられます。</p>');
+    `<h2>工場を建てる</h2><p class="sub">建設費 ${fmtM(factoryCost())}・製造従業者${FACTORY.staff}人。建設には工業用地の敷地が必要です(武器工場${FACTORY_TYPES.wpn.size}ha／船舶工場${FACTORY_TYPES.ship.size}ha／戦車・航空機工場${FACTORY_TYPES.tank.size}ha)。船舶工場は海沿いの自治体のみ。工業地域・工業専用地域の敷地に建てると生産効率+15%(投資の速度倍率と和で計算)。建設従業者は1棟あたり${FACTORY_CREW133}人固定で、翌ターンに完成します。「工業用地限界まで」は工業・工業専用地域の敷地だけ、「可能面積限界まで」はその他の建設可能地も含めて建てます(資金・従業者が上限の場合はその分まで)。建設地は下のリストのほか、内政マップで自領の自治体をクリックしても選べます。</p>` +
+    (eff.factory? `<div class="row"><select id="fSort66"><option value="land"${typeof fSort66!== 'undefined' && fSort66 === 'land'? ' selected': ''}>工業用地の順</option><option value="build"${typeof fSort66 === 'undefined' || fSort66 === 'build'? ' selected': ''}>工場建設可能総面積の順</option><option value="buff"${typeof fSort66!== 'undefined' && fSort66 === 'buff'? ' selected': ''}>製造バフの順</option></select><select id="fCode">${factoryCodesSorted(codes).map((c) => { const fr = indFree(c); return `<option value="${c}"${c === factorySelCode(codes) ? ' selected' : ''}>${names[c]}(工業用地の空き${(fr.A + fr.B).toFixed(0)}ha${(typeof regionBuffs!== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[c])? '・製造バフ+' + Math.round(regionBuffs.shipments[c] * 3) + '%': ''})</option>`; }).join('')}</select><select id="fType">${Object.entries(FACTORY_TYPES).map(([k, v]) => `<option value="${k}"${eff[v.need] ? '' : ' disabled'}${k === factorySel.type ? ' selected' : ''}>${v.n}(${v.size}ha)${eff[v.need] ? '' : '・未解放'}</option>`).join('')}</select><span>建設従業者${FACTORY_CREW133}人固定</span></div><div class="row"><span>まとめて建設</span><span><button class="sm" data-act="fbuildN" data-v="1">1つ設置</button> <button class="sm" data-act="fbuildN" data-v="10">10個設置</button> <button class="sm" data-act="fbuildN" data-v="land">工業用地限界まで</button> <button class="sm" data-act="fbuildN" data-v="all">可能面積限界まで</button></span></div><div class="row"><button class="sm" data-b114="factoryPlaceStart">内政マップで種類固定・連続配置</button><span class="sub">上の種類・建設従業者で固定し、候補地クリックでどんどん建てます</span></div>` : '<p class="sub">財政・投資の投資ツリー(製造)で「工場」を解放すると建てられます。</p>');
 
   // 医療機関
   const mc = medCodes(), medWorkers = sum('medical_workers', mc), bedCount = sum('medical_beds', mc);
@@ -5469,7 +5531,8 @@ document.addEventListener('click', (e) => {
     return;
   }
   // v116: 関係切替は廃止(旧UIからの act=rel は何もしない)
-  else if (act === 'fbuild') buildFactory($('fCode').value, +$('fCrew').value, $('fType') ? $('fType').value : 'wpn');
+  else if (act === 'fbuild') buildFactory($('fCode').value, FACTORY_CREW133, $('fType') ? $('fType').value : 'wpn');
+  else if (act === 'fbuildN') { const _fc133 = $('fCode') ? $('fCode').value : null, _ft133 = $('fType') ? $('fType').value : 'wpn'; if (_fc133) { const _plan133 = factoryBatchPlan133(_fc133, _ft133, v); const _go133 = () => { buildFactories133(_fc133, _ft133, v); renderGame(); }; if (_plan133.n >= 10) danger(`${names[_fc133]}に${FACTORY_TYPES[_ft133].n}を${_plan133.n}棟建設する(建設費${fmtM(_plan133.total)}・建設従業者${FACTORY_CREW133 * _plan133.n}人)。`, _go133); else _go133(); } return; }   // v133
   renderGame();
 });
 
@@ -6540,6 +6603,7 @@ Object.keys(rel).forEach((f) => { if (rel[f] === '敵対' && capitals[f] && !(wi
 try { const _kf94 = new Set(); knownSet.forEach((c) => { const f = owner[c]; if (f && f !== PLAYER && f !== OUT132 && !(window.mpIsHuman && mpIsHuman(f))) _kf94.add(f); }); _kf94.forEach((f) => members(f).forEach((c) => knownSet.add(c))); } catch (e) {}   // 霧は勢力単位 (対戦の人間勢力は本拠秘匿のため除外)
 }
 const fogKnown = (code) => { if (!fogActive() ||!knownSet) return true; return knownSet.has(String(code));};
+const fogRevealed133 = (code) => !!(window.mpTerrReveal133 && window.mpTerrReveal133.has(String(code)));   // v133: 領土表示ONの他プレイヤー領土だけ霧解除(表示専用、knownSetには入れない)
 function fogRevealAround(code) { fogEnsure(); if (!knownSet) return; knownSet.add(String(code)); fogNeighbors(String(code)).forEach((n) => knownSet.add(n)); try { const f = owner[code]; if (f && f !== PLAYER && !(window.mpIsHuman && mpIsHuman(f))) members(f).forEach((c) => knownSet.add(c)); } catch (e) {} }
 
 function intelStage(code) {
@@ -6566,11 +6630,11 @@ if (!knownSet) return;
 const size = knownSet.size;
 // v121: 件数とownerVerが同じなら霧は変わっていないとみなし、ソート+ハッシュを省く
 // (knownSetは増える一方で、読込時はownerVerが進むため取りこぼさない)
-if (size === fogSize121 && ownerVer === fogVer121 && fogSigM97 && fogSigM97 === fogSigA97) return;
-fogSize121 = size; fogVer121 = ownerVer;
-const fogSig97 = size + ':' + fogHash97(knownSet); if (fogSig97 === fogSigM97 && fogSig97 === fogSigA97) return;
+if (size === fogSize121 && ownerVer === fogVer121 && fogSigM97 && fogSigM97 === fogSigA97 && (window.mpTerrRevealSig133 || '') === (window.__fogRevealSig133 || '')) return;   // v133
+fogSize121 = size; fogVer121 = ownerVer; window.__fogRevealSig133 = window.mpTerrRevealSig133 || '';   // v133
+const fogSig97 = size + ':' + fogHash97(knownSet) + ':r' + (window.mpTerrRevealSig133 || ''); if (fogSig97 === fogSigM97 && fogSig97 === fogSigA97) return;   // v133
 const feats = [];
-geo.features.forEach((f) => { if (inScope132(f.properties.__code) &&!knownSet.has(f.properties.__code)) feats.push({ type: 'Feature', properties: {}, geometry: f.geometry});}); // v132: 範囲外は霧でなく灰色で見せる
+geo.features.forEach((f) => { const _c133 = f.properties.__code; if (inScope132(_c133) && !knownSet.has(_c133) && !(window.mpTerrReveal133 && window.mpTerrReveal133.has(_c133))) feats.push({ type: 'Feature', properties: {}, geometry: f.geometry});}); // v132: 範囲外は灰色 / v133: 領土表示ONの他プレイヤー領土だけ霧解除(隣接は霧のまま)
 const data = { type: 'FeatureCollection', features: feats };
 try { if (fogSig97 !== fogSigM97 && map && map.getSource && map.getSource('m')) { if (!map.getSource('fog')) { map.addSource('fog', { type: 'geojson', data }); if (window.__fogTex) __fogTex(map); map.addLayer({ id: 'fog-fill', type: 'fill', source: 'fog', paint: { 'fill-color': '#131a22', 'fill-opacity': 1 } }); if (map.hasImage && map.hasImage('fogmist')) map.setPaintProperty('fog-fill', 'fill-pattern', 'fogmist'); map.addLayer({ id: 'fog-line', type: 'line', source: 'fog', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#131a22', 'line-opacity': 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 9, 3, 11, 6, 14, 16] } }); } else map.getSource('fog').setData(data); fogDoneM = size; fogSigM97 = fogSig97; } } catch (e) {}
 try { if (fogSig97 !== fogSigA97 && adminMap && adminMap.getSource && adminMap.getSource('admin-municipalities')) { if (!adminMap.getSource('admin-fog')) { adminMap.addSource('admin-fog', { type: 'geojson', data }); if (window.__fogTex) __fogTex(adminMap); adminMap.addLayer({ id: 'admin-fog-fill', type: 'fill', source: 'admin-fog', paint: { 'fill-color': '#131a22', 'fill-opacity': 1 } }); if (adminMap.hasImage && adminMap.hasImage('fogmist')) adminMap.setPaintProperty('admin-fog-fill', 'fill-pattern', 'fogmist'); adminMap.addLayer({ id: 'admin-fog-line', type: 'line', source: 'admin-fog', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#131a22', 'line-opacity': 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 9, 3, 11, 6, 14, 16] } }); } else adminMap.getSource('admin-fog').setData(data); fogDoneA = size; fogSigA97 = fogSig97; } } catch (e) {}
@@ -6579,7 +6643,7 @@ fogToTop();
 function fogToTop() {
 // v121: レイヤー順序が既に正しければ moveLayer しない。
 // 従来は refreshColors のたびに無条件で霧を最上部へ移動し、全再描画を誘発していたうえ、
-// 仮占領の縞(occL-*)より上に戻して縞を隠す競合もあった。霧は縞より下に置く。
+// v133: 霧は仮占領の縞(occL-*)より上に置く(縞は領土色の直上)。
 const order121 = (m, pre) => {
   try {
     if (!m || !m.getLayer || !m.getStyle) return;
@@ -6588,10 +6652,10 @@ const order121 = (m, pre) => {
     const fi = ls.indexOf(pre + 'fog-fill'); if (fi < 0) return;
     const fillI = ls.indexOf('fill');
     const occI = ls.findIndex((id) => id.startsWith('occL-'));
-    const ok = (fillI < 0 || fi > fillI) && (occI < 0 || fi < occI);
+    const ok = (fillI < 0 || fi > fillI) && (occI < 0 || fi > occI);   // v133: 霧は縞より上
     if (ok) return;
-    // 霧3層を、縞レイヤーの直下 (無ければ最上部) へまとめて移す
-    const before = occI >= 0 ? ls[occI] : undefined;
+    // 霧3層を最上部側へまとめて移す(正規順序は normalizeLayerOrder125 が後で整える)
+    const before = undefined;
     [pre + 'fog-fill', pre + 'fog-line', pre + 'fog-glow'].forEach((id) => { if (m.getLayer(id)) { try { m.moveLayer(id, before); } catch (e) {} } });
     try { occSig121 = null; } catch (e) {}   // 次回 updateOcc で縞の順序を再確認させる
   } catch (e) {}
@@ -6805,12 +6869,12 @@ fogEnsure();
 if (!knownSet) return;
 try {
 if (map && map.getSource && map.getSource('m')) {
-for (const c in owner) { const f = inScope132(c) &&!knownSet.has(c); if (fogStateCache[c]!== f) { fogStateCache[c] = f; map.setFeatureState({ source: 'm', id: c}, { fog: f});}} // v132
+for (const c in owner) { const f = inScope132(c) && !knownSet.has(c) && !fogRevealed133(c); if (fogStateCache[c]!== f) { fogStateCache[c] = f; map.setFeatureState({ source: 'm', id: c}, { fog: f});}} // v133
 }
 } catch (e) {}
 try {
 if (adminMap && adminMap.getSource && adminMap.getSource('admin-municipalities')) {
-for (const c in owner) { const f = inScope132(c) &&!knownSet.has(c); if (adminFogStateCache[c]!== f) { adminFogStateCache[c] = f; adminMap.setFeatureState({ source: 'admin-municipalities', id: c}, { fog: f});}} // v132
+for (const c in owner) { const f = inScope132(c) && !knownSet.has(c) && !fogRevealed133(c); if (adminFogStateCache[c]!== f) { adminFogStateCache[c] = f; adminMap.setFeatureState({ source: 'admin-municipalities', id: c}, { fog: f});}} // v133
 }
 } catch (e) {}
 }
@@ -8872,6 +8936,7 @@ function resolveSab66(op) {
     const deaths = sabDeaths66(men, tCode, tFac), surv = men - deaths;
     if (surv > 0) sabCool66.push({ men: surv, until: turn + 1 });
     intelReportAdd(`${SABNAMES66[op.kind]}の工作部隊が${tCode ? names[tCode] : '敵地'}で摘発された(死者${deaths}人・生存者は帰還)`, 'bad');
+    note(`［工作］${SABNAMES66[op.kind]}工作が摘発された(死者${deaths}人)`, 'e'); try { toast(`${SABNAMES66[op.kind]}工作が摘発されました(死者${deaths}人)`); } catch (e) {}   // v133: 結果通知
     if (tFac && tFac !== PLAYER && !inPact(PLAYER, tFac) && rel[tFac] !== '敵対') {
       rel[tFac] = '敵対'; addTrustR(tFac, -10, '諜報工作の摘発');
       if (turnReport) turnReport.wars.push({ fac: tFac, name: fname(tFac), power: power(tFac) });
@@ -8883,9 +8948,11 @@ function resolveSab66(op) {
   if (Math.random() >= sabRate66(op.kind, op, eff.stealth || 0)) {
     sabCool66.push({ men, until: turn + 1 });
     intelReportAdd(`${SABNAMES66[op.kind]}の工作は失敗した(発覚は免れた)`, 'bad');
+    note(`［工作］${SABNAMES66[op.kind]}工作は失敗した(発覚は免れた)`, 'n'); try { toast(`${SABNAMES66[op.kind]}工作は失敗しました`); } catch (e) {}   // v133
     return;
   }
   sabCool66.push({ men, until: turn + 1 });
+  note(`［工作］${SABNAMES66[op.kind]}工作が成功した`, 'p'); try { toast(`${SABNAMES66[op.kind]}工作が成功しました`); } catch (e) {}   // v133: 詳細は諜報報告へ
   sabEffect66(op);
 }
 function sabTurn66() {
@@ -9042,7 +9109,7 @@ if (sabOps66.some((o) => o.target === sabTarget66 && o.kind === sabKind66)) { to
 if (sabOps66.filter((o) => o.target === sabTarget66).length >= 2) { toast('同じ対象への工作は同時に2件までです'); return; }
 intelIdle -= men;
 sabOps66.push({ id: ++sabSeq66, kind: sabKind66, men, target: sabTarget66, sub: sabSub66, dest: sabDest66, eta: turn + 1, fac: PLAYER});
-intelReportAdd(`${SABNAMES66[sabKind66]}の工作部隊${men}人を派遣した`, 'sys');
+intelReportAdd(`${SABNAMES66[sabKind66]}の工作部隊${men}人を派遣した`, 'sys'); note(`［工作］${SABNAMES66[sabKind66]}工作の部隊${men}人を派遣した(結果は次ターン)`, 'p');   // v133
 sabTarget66 = null; sabSub66 = null; sabDest66 = null;
 renderSab66();
 }
@@ -9701,6 +9768,8 @@ dl.vals.stack72 dd { display: block; margin-left: 2.4em; text-align: left; }
 .help-body72.open { display: block; border-left: 3px solid #8a6d2f; padding-left: 8px; }
 `;
   document.head.appendChild(hstyle);
+  window.__helpOpen133 = window.__helpOpen133 || new Set();   // v133: 「？」開閉を見出し文キーで保持(再描画で消えない)
+  function helpKey133(h) { const t = h.closest('details[id]'); return (t ? t.id : '') + '|' + h.textContent.replace('?', '').trim(); }
   function helpPass72() {
     try {
       document.querySelectorAll('#side h2, #side h3').forEach((h) => {
@@ -9710,6 +9779,7 @@ dl.vals.stack72 dd { display: block; margin-left: 2.4em; text-align: left; }
         if (p.textContent.trim().length < 40) return;
         h.dataset.help72 = '1';
         p.classList.add('help-body72');
+        if (window.__helpOpen133.has(helpKey133(h))) p.classList.add('open');   // v133: 開いていた説明は開いたまま
         const b = document.createElement('button');
         b.className = 'sm help-btn72';
         b.type = 'button';
@@ -9720,13 +9790,13 @@ dl.vals.stack72 dd { display: block; margin-left: 2.4em; text-align: left; }
       });
     } catch (e) {}
   }
-  setInterval(helpPass72, 900);
+  setInterval(helpPass72, 900); window.__helpPass133 = helpPass72;   // v133: 再描画直後の同期適用用
   document.addEventListener('click', (e) => {
     const b = e.target && e.target.closest ? e.target.closest('[data-helpbtn72]') : null;
     if (!b) return;
     const h = b.closest('h2, h3');
     const p = h && h.nextElementSibling;
-    if (p && p.classList.contains('help-body72')) p.classList.toggle('open');
+    if (p && p.classList.contains('help-body72')) { p.classList.toggle('open'); const k133 = helpKey133(h); if (p.classList.contains('open')) window.__helpOpen133.add(k133); else window.__helpOpen133.delete(k133); }   // v133
   });
 
   setInterval(agriNote72, 1200);
@@ -10370,11 +10440,22 @@ try {
   st95.textContent = '#side details:not([open]) > div { display: none !important; }';   // 閉じたタブの中身は再描画中でも絶対に描画しない
   document.head.appendChild(st95);
   const _rg95 = renderGame;
-  renderGame = function () {   // 描画前後で各タブの開閉状態を保存・復元し、再描画中の過渡的な開閉を打ち消す
+  renderGame = function () {   // 描画前後で開閉・入力値を保存・復元(v133で入力/内部details/フォーカスまで拡張)
     const snap = new Map();
     document.querySelectorAll('#side > details[id]').forEach((d) => snap.set(d.id, d.open));
+    const vals133 = new Map(), det133 = [];
+    document.querySelectorAll('#side input[id], #side select[id], #side textarea[id]').forEach((el) => { if (el.type !== 'checkbox' && el.type !== 'radio') vals133.set(el.id, el.value); });
+    document.querySelectorAll('#side details:not([id])').forEach((d, i) => det133.push([i, d.open, (d.querySelector('summary') || {}).textContent || '']));
+    const foc133 = document.activeElement && document.activeElement.id ? document.activeElement.id : null;
+    const sel133 = foc133 && document.activeElement.selectionStart !== undefined ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const r = _rg95.apply(this, arguments);
     snap.forEach((open, id) => { const d = document.getElementById(id); if (d && d.open !== open) d.open = open; });
+    // 入力値: ユーザーが触った値だけ戻す(描画側が意図して変えた初期値と競合しないよう、フォーカス中か値が空でない場合に限る)
+    vals133.forEach((v, id) => { const el = document.getElementById(id); if (el && el.value !== v && (id === foc133 || v !== '')) { try { el.value = v; } catch (e) {} } });
+    const dets133 = document.querySelectorAll('#side details:not([id])');
+    det133.forEach(([i, open, sum]) => { const d = dets133[i]; if (d && ((d.querySelector('summary') || {}).textContent || '') === sum && d.open !== open) d.open = open; });
+    if (foc133) { const el = document.getElementById(foc133); if (el && document.activeElement !== el) { try { el.focus({ preventScroll: true }); if (sel133 && el.setSelectionRange) el.setSelectionRange(sel133[0], sel133[1]); } catch (e) {} } }
+    try { if (window.__helpPass133) window.__helpPass133(); } catch (e) {}   // v133: 「？」を即時適用しちらつきを消す
     return r;
   };
 } catch (e) {}
@@ -11762,7 +11843,7 @@ function b114TownHtml(code) {
   if (mapMode === 'intel' && eff.intel) {
     const team = intelTeams.find((t) => t.code === code);
     h += `<div class="row"><span>諜報派遣</span><span><select id="b114EspMen">${[25, 50, 100, 200].map((n) => `<option value="${n}"${espMen === n ? ' selected' : ''}>${n}人</option>`).join('')}</select> <button class="sm" data-b114="espDispatch" data-v="${code}">派遣</button>${team ? ` <button class="sm" data-esp="recall" data-v="${code}">帰還(${team.men}人)</button>` : ''}</span></div>`;
-    h += '<div class="sub">破壊工作(派遣人数は上の選択)</div>' + b114Btns(`<button class="sm" data-b114="sabAsk" data-v="loyal:${code}">忠誠度低下</button><button class="sm" data-b114="sabAsk" data-v="factory:${code}">工場破壊</button><button class="sm" data-b114="sabAsk" data-v="theft:${f}">資源盗難</button>`);
+    h += '<div class="sub">工作(派遣人数は上の選択)</div>' + b114Btns(`<button class="sm" data-b114="sabAsk" data-v="loyal:${code}">忠誠度低下</button><button class="sm" data-b114="sabAsk" data-v="factory:${code}">工場破壊</button><button class="sm" data-b114="sabAsk" data-v="theft:${f}">資源盗難</button>`);
   }
   return h + '</div>';
 }
@@ -11893,7 +11974,7 @@ function b114FactoryClick(code) {
     if (window.mpB114Factory(code, b114Place.type, b114Place.crew)) { b114Place.done++; }
   } else {
     const before = factories.length;
-    buildFactory(code, b114Place.crew, b114Place.type);
+    buildFactory(code, FACTORY_CREW133, b114Place.type);   // v133: 120人固定
     if (factories.length > before) { b114Place.done++; renderGame(); try { updateAdminStates(); } catch (e) {} }
   }
   b114Banner(b114PlaceBannerText()); b114Highlight();
@@ -12033,7 +12114,7 @@ document.addEventListener('click', (e) => {
     else if (kind === 'fake') { sabTarget66 = +tgt; sabSub66 = 'disband'; }
     else sabTarget66 = tgt;
     const label = (typeof SABNAMES66 !== 'undefined' && SABNAMES66[kind]) || kind;
-    b114Refresh(b114AskHtml('破壊工作の派遣', `${label}の工作部隊${fmt(men)}人を派遣します。摘発されると死者が出て、相手から宣戦布告されることがあります。`, '<button class="sm danger" data-act66="sabgo">派遣する</button>'));
+    b114Refresh(b114AskHtml(label + '工作の派遣', `${label}の工作部隊${fmt(men)}人を派遣します。摘発されると死者が出て、相手から宣戦布告されることがあります。`, '<button class="sm danger" data-act66="sabgo">派遣する</button>'));
     return;
   }
   if (act === 'partAsk') {
@@ -12705,8 +12786,8 @@ body.log-closed121 #logHead{border-bottom:none}
     document.body.classList.toggle('mp-total-open', st.total === true);
     document.body.classList.toggle('mp-log-open', st.log === true);
     var tb = document.getElementById('totalToggle121'), lb = document.getElementById('logToggle121');
-    if (tb) { tb.textContent = st.total === false ? '開く' : '閉じる'; tb.setAttribute('aria-expanded', st.total === false ? 'false' : 'true'); }
-    if (lb) { lb.textContent = st.log === false ? '開く' : '閉じる'; lb.setAttribute('aria-expanded', st.log === false ? 'false' : 'true'); }
+    if (tb) { tb.textContent = st.total === false ? '状態を開く' : '閉じる'; tb.setAttribute('aria-expanded', st.total === false ? 'false' : 'true'); }
+    if (lb) { lb.textContent = st.log === false ? 'ログを開く' : '閉じる'; lb.setAttribute('aria-expanded', st.log === false ? 'false' : 'true'); }
   }
   function init() {
     var st = load();
@@ -13565,8 +13646,8 @@ function mpOpenMenu() {
     <div class="row"><span>制限ターン</span><select id="mpTurnLimit"><option value="0">制限なし</option>${Array.from({length:49},(_,i)=>100+i*50).map((v)=>`<option value="${v}">${v}ターン</option>`).join('')}</select></div>
     <div class="row"><span>対戦地域</span><select id="mpScope132">${mpScopeOptions132()}</select></div>
     <p class="sub">地方を選ぶと、その地方の自治体だけで対戦します（範囲外は灰色で操作不可、本拠も範囲内のみ）。部屋の設定として保存され、ロビーで全員に表示されます。開始後は変更できません。</p>
-    <div class="row"><span>プレイヤー領土表示</span><select id="mpTerr132"><option value="on">ON（認知済みの他プレイヤー領土を色分け）</option><option value="off">OFF</option></select></div>
-    <p class="sub">部屋の設定として保存され、ロビーで全員に表示されます。開始時の既定になり、開始後は対戦バーの「プレイヤー領土」ボタンで各自が切り替えられます。未認知の領土と本拠はONでも表示されません。</p>
+    <div class="row"><span>プレイヤー領土表示</span><select id="mpTerr132"><option value="on">ON（他プレイヤー領土だけ霧を外して色分け）</option><option value="off">OFF</option></select></div>
+    <p class="sub">部屋の設定として保存され、ロビーで全員に表示されます。開始時の既定になり、開始後は対戦バーの「プレイヤー領土」ボタンで各自が切り替えられます。ONでは他プレイヤーの領土そのものは霧なしで表示され、隣接地域は霧のままです（本拠の印は付きません）。</p>
     <div class="row"><span>展開の速さ</span><select id="mpPace"><option value="fast" ${typeof paceSlow76 !== 'undefined' && paceSlow76 ? '' : 'selected'}>素早く終わる（標準）</option><option value="slow" ${typeof paceSlow76 !== 'undefined' && paceSlow76 ? 'selected' : ''}>ゆっくり進む（長期戦）</option></select></div>
     <p class="sub">展開の速さは部屋の設定として保存され、ロビーで全員に表示されます。開始後は変更できません。</p>
     <div class="mp-row"><button class="mp-btn" id="mpCreateBtn">部屋を作成</button></div>
@@ -13707,7 +13788,7 @@ function mpRenderLobby(rec, force) {
     <h2>ロビー</h2>
     <p class="sub">ルームコード</p><div class="mp-code">${rec.code}</div>
     <p class="sub">このコード（と合言葉）を相手に伝えてください。${mpIsSupa() ? 'Supabase接続中。' : 'モック接続中（同一PCの別ウィンドウで同じコードを入力）。'}</p>
-    <p class="sub">対戦地域: <b>${mpScopeLabel132(rec)}</b>。プレイヤー領土表示: <b>${mpRoomTerr132(rec) ? 'ON' : 'OFF'}</b>（開始時の既定。開始後は対戦バーで各自切替可、未認知領土・本拠は表示されません）。制限ターン: ${(rec.meta && rec.meta.turnLimit) ? rec.meta.turnLimit + 'ターン' : '制限なし'}（到達で結果発表）。展開の速さ: <b>${mpPaceLabel(rec)}</b>。6時間以上準備完了しないプレイヤーは自動パスになります。</p>   <!-- v132 -->
+    <p class="sub">対戦地域: <b>${mpScopeLabel132(rec)}</b>。プレイヤー領土表示: <b>${mpRoomTerr132(rec) ? 'ON' : 'OFF'}</b>（開始時の既定。開始後は対戦バーで各自切替可、ONでは他プレイヤー領土だけ霧が外れ隣接は霧のまま・本拠印なし）。制限ターン: ${(rec.meta && rec.meta.turnLimit) ? rec.meta.turnLimit + 'ターン' : '制限なし'}（到達で結果発表）。展開の速さ: <b>${mpPaceLabel(rec)}</b>。6時間以上準備完了しないプレイヤーは自動パスになります。</p>   <!-- v132 -->
     <h3>プレイヤー（${rec.players.filter((p) => !p.left && p.role !== 'spectator').length}/8）</h3>${rows}
     ${rec.players.filter((p) => !p.left && p.role === 'spectator').length ? '<p class="sub">観戦: ' + rec.players.filter((p) => !p.left && p.role === 'spectator').map((p) => mpEsc122(p.name)).join('、') + '</p>' : ''}
     <h3>本拠自治体を選ぶ</h3>
@@ -13958,7 +14039,7 @@ function mpRenderBar(rec) {
   if ($id('mpReadyBtn')) $id('mpReadyBtn').onclick = mpToggleReady;
   $id('mpLeaveBtn2').onclick = mpLeave;
   $id('mpRankBtn').onclick = mpOpenRanking;
-  if ($id('mpTerr130Btn')) $id('mpTerr130Btn').onclick = () => { MP._terr130 = MP._terr130 === false ? true : false; MP._barSig = ''; try { updateMpTerritory130(true); } catch (e) {} mpRenderBar(rec); };
+  if ($id('mpTerr130Btn')) $id('mpTerr130Btn').onclick = () => { MP._terr130 = MP._terr130 === false ? true : false; MP._barSig = ''; try { updateMpTerritory130(true); if (typeof refreshColors === 'function') refreshColors(); if (typeof updateAdminStates === 'function') updateAdminStates(); } catch (e) {} mpRenderBar(rec); };   // v133: 霧も追随
   if ($id('mpOrdersBtn')) $id('mpOrdersBtn').onclick = mpOpenOrders;
   if ($id('mpAdviceBtn')) $id('mpAdviceBtn').onclick = mpShowAdvice;
   if ($id('mpInboxBtn')) $id('mpInboxBtn').onclick = mpOpenInbox;
@@ -14034,7 +14115,7 @@ function mpApplyOrder(rec, player, o) {
     }
     if (o.kind === 'declare') {
       const fq = owner[pl.targetCode];
-      if (!fq || fq === fac) return false;
+      if (!fq || fq === fac || fq === OUT132 || !inScope132(pl.targetCode)) return false;   // v133: 範囲外へ宣戦できない(部屋主検証)
       if (hostileF(fac, fq)) return false;   // v116: 戦争中への再宣戦で書類を繰り返さない
       if (inPact(fac, fq)) return false;   // v122: 協定中は宣戦できない(破棄が先)
       const adj122 = members(fac).some((c) => (N[c] || []).some((x) => owner[x] === fq) || seaLinks.some((l) => (String(l.a) === c && owner[String(l.b)] === fq) || (String(l.b) === c && owner[String(l.a)] === fq)));
@@ -14617,7 +14698,7 @@ document.addEventListener('click', (e) => {
       const kindS = sabKind66, menS = Math.floor(sabMen66) || 0;
       let targetS = sabTarget66;
       if (kindS === 'theft') targetS = mp2CanonFac(targetS);
-      mpConfirm('破壊工作の派遣', `${SABNAMES66[kindS] || kindS}の工作部隊${fmt(menS)}人を派遣します。摘発されると死者が出て、相手から宣戦布告されることがあります。`, () => mp2Submit('sab', { sabKind: kindS, men: menS, target: targetS, sub: sabSub66, dest: sabDest66 }), true);
+      mpConfirm((SABNAMES66[kindS] || kindS) + '工作の派遣', `${SABNAMES66[kindS] || kindS}の工作部隊${fmt(menS)}人を派遣します。摘発されると死者が出て、相手から宣戦布告されることがあります。`, () => mp2Submit('sab', { sabKind: kindS, men: menS, target: targetS, sub: sabSub66, dest: sabDest66 }), true);
     } catch (err) { toast('工作の対象を選んでください'); }
     return;
   }
@@ -14672,7 +14753,8 @@ document.addEventListener('click', (e) => {
     else goBuy();
     return;
   }
-  if (act === 'fbuild') { e.stopPropagation(); e.preventDefault(); mp2Submit('fbuild', { code: document.getElementById('fCode').value, type: document.getElementById('fType') ? document.getElementById('fType').value : 'wpn', crew: +document.getElementById('fCrew').value }); return; }
+  if (act === 'fbuild') { e.stopPropagation(); e.preventDefault(); mp2Submit('fbuild', { code: document.getElementById('fCode').value, type: document.getElementById('fType') ? document.getElementById('fType').value : 'wpn', crew: 120, mode: '1' }); return; }   // v133: 120人固定
+  if (act === 'fbuildN') { e.stopPropagation(); e.preventDefault(); const _fc133 = document.getElementById('fCode') ? document.getElementById('fCode').value : null, _ft133 = document.getElementById('fType') ? document.getElementById('fType').value : 'wpn', _mode133 = t.getAttribute('data-v') || '1'; if (_fc133) { const _plan133 = (typeof factoryBatchPlan133 === 'function') ? factoryBatchPlan133(_fc133, _ft133, _mode133) : { n: 1, total: 0 }; const _go133 = () => mp2Submit('fbuild', { code: _fc133, type: _ft133, crew: 120, mode: _mode133 }); if (_plan133.n >= 10) mpConfirm('工場の一括建設', `${names[_fc133]}に${FACTORY_TYPES[_ft133].n}を最大${_plan133.n}棟建設します(建設費約${fmtM(_plan133.total)}・建設従業者120人×棟数)。上限は部屋主側で再計算されます。`, _go133, true); else _go133(); } return; }   // v133
   if (act === 'pact') {
     e.stopPropagation(); e.preventDefault();
     const toP = mp2CanonFac(document.getElementById('pactF').value), kindP = document.getElementById('pactK').value, turnsP = +document.getElementById('pactT').value, payP = document.getElementById('pactP') ? document.getElementById('pactP').value : 'money';
@@ -15090,17 +15172,23 @@ function mp2ApplyOrder2(rec, player, o) {
       if (tot.A + tot.B - used < ft.size) return false;
       const mFree = sum('mfg_female_workers', members(fac)) - (s.factories || []).length * FACTORY.staff;
       const cFree = sum('construction_female_workers', members(fac)) - (s.factories || []).filter((f) => f.state === 'build').reduce((t, f) => t + (f.crew || 0), 0);
-      if (mFree < FACTORY.staff || cFree < 10) return false;   // v102 A3-4: 単独版と同じ従業者チェック
-      const crew = Math.min(cFree, Math.max(10, Math.floor(pl.crew) || FACTORY.crew));   // v102 A3-4: crewは建設従業者の空きが上限
+      if (mFree < FACTORY.staff || cFree < 120) return false;   // v133: 建設人数120人固定
+      const crew = 120;   // v133
       if (!(s.initialIncome > 0)) { const _v116 = incomeOf(fac); if (_v116 > 0) s.initialIncome = _v116; }   // v116
       const c = 0.5 + (s.initialIncome || 0) * 1.5;
-      if ((funds[fac] || 0) < c) return false;
-      funds[fac] -= c;
-      const freeA = Math.max(0, tot.A - Object.values(MP2.perFac).reduce((t, x) => t + (x.factories || []).filter((f) => f.code === pl.code).reduce((u, f) => u + (f.useA || 0), 0), 0));
-      const useA = Math.min(freeA, ft.size), useB = ft.size - useA;
-      s.factories.push({ id: 'mp' + (MP2.seq++), code: pl.code, type, tier: useB <= 0 ? 1 : 2, useA, useB, buffBonus: ((typeof regionBuffs !== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[pl.code]) || 0) * 0.03, state: 'build', prog: 0, crew, haltUntil: 0 });
+      // v133: 一括建設。土地・資金・従業者の全上限で頭打ち(部屋主が再計算)
+      let freeA = Math.max(0, tot.A - Object.values(MP2.perFac).reduce((t, x) => t + (x.factories || []).filter((f) => f.code === pl.code).reduce((u, f) => u + (f.useA || 0), 0), 0));
+      let freeB = Math.max(0, tot.B - Object.values(MP2.perFac).reduce((t, x) => t + (x.factories || []).filter((f) => f.code === pl.code).reduce((u, f) => u + (f.useB || 0), 0), 0));
+      const want133 = pl.mode === 'land' ? Math.floor(freeA / ft.size) : pl.mode === 'all' ? Math.floor((freeA + freeB) / ft.size) : Math.max(1, Math.floor(+pl.mode) || 1);
+      const n133 = Math.max(0, Math.min(want133, Math.floor((freeA + freeB) / ft.size), c > 0 ? Math.floor((funds[fac] || 0) / c) : 9999, Math.floor(mFree / FACTORY.staff), Math.floor(cFree / 120)));
+      if (n133 <= 0) return false;
+      funds[fac] -= c * n133;
+      for (let i133 = 0; i133 < n133; i133++) {
+        const useA = Math.min(freeA, ft.size), useB = ft.size - useA; freeA -= useA; freeB -= useB;
+        s.factories.push({ id: 'mp' + (MP2.seq++), code: pl.code, type, tier: useB <= 0 ? 1 : 2, useA, useB, buffBonus: ((typeof regionBuffs !== 'undefined' && regionBuffs && regionBuffs.shipments && regionBuffs.shipments[pl.code]) || 0) * 0.03, state: 'build', prog: 0, crew, haltUntil: 0 });
+      }
       if (fac === 'P') factories = JSON.parse(JSON.stringify(s.factories));
-      note(`${player.name}が${names[pl.code]}に${ft.n}の建設を開始`, 'n');
+      note(`${player.name}が${names[pl.code]}に${ft.n}を${n133}棟建設開始(建設従業者120人×${n133})`, 'n');
       return true;
     }
     if (o.kind === 'factoryDemolish') {
@@ -15287,12 +15375,13 @@ function mpResolveSab(fac, s, op) {
     const deaths = sabDeaths66(men, tCode, tFac), surv = men - deaths;
     if (surv > 0) { s.sabCool = s.sabCool || []; s.sabCool.push({ men: surv, until: turn + 1 }); }
     mpIntelReport(fac, `${SABNAMES66[op.kind]}の工作部隊が${tCode ? names[tCode] : '敵地'}で摘発された(死者${deaths}人・生存者は帰還)`, 'bad');
+    note(`［工作］${fname(fac)}の${SABNAMES66[op.kind]}工作が摘発された(死者${deaths}人)`, fac === 'P' ? 'e' : 'n'); if (fac === 'P') { try { toast(`${SABNAMES66[op.kind]}工作が摘発されました(死者${deaths}人)`); } catch (e) {} }   // v133
     if (tFac && tFac !== fac && !inPact(fac, tFac)) {
       if (tFac === 'P') rel[fac] = '敵対';
       else if (fac === 'P') rel[tFac] = '敵対';
       else npcWars.add([fac, tFac].sort().join('|'));
       if (MP2.perFac[tFac]) mpIntelReport(tFac, `${fname(fac)}の工作を摘発し、宣戦布告した`, 'bad');
-      window.mpPushDoc(fac, '宣戦布告書', `${fname(tFac)}は、破壊工作の摘発を理由に${fname(fac)}へ宣戦を布告する。`);
+      window.mpPushDoc(fac, '宣戦布告書', `${fname(tFac)}は、工作の摘発を理由に${fname(fac)}へ宣戦を布告する。`);
       note(`${fname(tFac)}が工作の摘発により${fname(fac)}に宣戦布告`, 'n');
     }
     return;
@@ -15300,9 +15389,12 @@ function mpResolveSab(fac, s, op) {
   if (Math.random() >= sabRate66(op.kind, op, s.eff.stealth || 0)) {
     s.sabCool = s.sabCool || []; s.sabCool.push({ men, until: turn + 1 });
     mpIntelReport(fac, `${SABNAMES66[op.kind]}の工作は失敗した(発覚は免れた)`, 'bad');
+    note(`［工作］${fname(fac)}の${SABNAMES66[op.kind]}工作は失敗した`, 'n'); if (fac === 'P') { try { toast(`${SABNAMES66[op.kind]}工作は失敗しました`); } catch (e) {} }   // v133
     return;
   }
   s.sabCool = s.sabCool || []; s.sabCool.push({ men, until: turn + 1 });
+  mpIntelReport(fac, `${SABNAMES66[op.kind]}工作が成功した`, 'gain');   // v133: 結果を明記(詳細は続く報告)
+  note(`［工作］${fname(fac)}の${SABNAMES66[op.kind]}工作が成功した`, fac === 'P' ? 'p' : 'n'); if (fac === 'P') { try { toast(`${SABNAMES66[op.kind]}工作が成功しました`); } catch (e) {} }
   // 効果 (単独版 sabEffect66 の勢力汎用版)
   if (op.kind === 'fake') {
     const a = armiesB.find((x) => x.id === +op.target);
@@ -15772,15 +15864,17 @@ function mpOpenRanking() {
   $id('mpRankClose').onclick = mpHidePanel;
 }
 const mp2ViewFac = (canonFac) => (!MP.myFac || MP.myFac === 'P') ? canonFac : (canonFac === 'P' ? MP.myFac : canonFac === MP.myFac ? 'P' : canonFac);
-/* v130: プレイヤー領土表示。各プレイヤーの領土を色分けして重ねるが、表示するのは
-   自分が認知している自治体だけ(観戦者は全て)。本拠の印は付けないため、本拠秘匿は
-   壊れない。認知していない領土は数にも色にも出ない。 */
+/* v130: プレイヤー領土表示。v133: 表示ON時は他プレイヤーの領土そのものは霧を外して
+   色分け表示する(隣接地域は霧のまま。knownSetには入れないため名前・軍・詳細は
+   認知するまで不明)。本拠の印は付けない。OFF時は従来どおり認知済みのみ。 */
 const MP_TERR_COL130 = ['#ffd94d', '#4dd0e1', '#ff8a65', '#ba68c8', '#81c784', '#f06292', '#64b5f6', '#a1887f'];
 let mpTerrSig130 = '';
 function updateMpTerritory130(force) {
   const on = MP.active && MP.phase === 'playing' && MP._terr130 !== false;
   let lg = document.getElementById('mpTerrLegend130');
   if (!on) {
+    window.mpTerrReveal133 = null; window.mpTerrRevealSig133 = '';   // v133: 霧解除を戻す
+    try { if (typeof refreshColors === 'function') refreshColors(); } catch (e) {}
     if (lg) lg.style.display = 'none';
     [typeof map !== 'undefined' ? map : null, typeof adminMap !== 'undefined' ? adminMap : null].forEach((mp) => {
       try { if (mp && mp.getSource && mp.getSource('mp-terr130')) mp.getSource('mp-terr130').setData({ type: 'FeatureCollection', features: [] }); } catch (e) {}
@@ -15792,15 +15886,18 @@ function updateMpTerritory130(force) {
   const colOf = {}; const counts = {};
   players.forEach((p, i) => { colOf[mp2ViewFac(p.fac)] = MP_TERR_COL130[i % MP_TERR_COL130.length]; counts[p.fac] = 0; });
   const feats = [];
+  const reveal133 = new Set();   // v133: 霧を外すのは他プレイヤー領土だけ(隣接は含めない)
   for (const c in owner) {
     const vf = owner[c];
     if (!colOf[vf]) continue;
-    if (!MP.spectator && vf !== 'P' && typeof fogKnown === 'function' && !fogKnown(c)) continue;   // 未認知は出さない
+    if (!MP.spectator && vf !== 'P') reveal133.add(c);
     const p = players.find((x) => mp2ViewFac(x.fac) === vf);
     if (p) counts[p.fac]++;
     const f = (typeof gfeat === 'function') ? gfeat(c) : null; if (!f) continue;
     feats.push({ type: 'Feature', properties: { col: colOf[vf] }, geometry: f.geometry });
   }
+  window.mpTerrReveal133 = reveal133;
+  window.mpTerrRevealSig133 = reveal133.size + ':' + ownerVer;   // v133: 霧シグネチャへ
   const sig = ownerVer + '|' + turn + '|' + feats.length + '|' + players.map((p) => counts[p.fac]).join(',');
   if (force || sig !== mpTerrSig130) {
     const data = { type: 'FeatureCollection', features: feats };
@@ -15822,7 +15919,7 @@ function updateMpTerritory130(force) {
     const host = document.getElementById('mapWrap') || document.body; host.appendChild(lg);
   }
   lg.style.display = '';
-  lg.innerHTML = '<b>プレイヤー領土</b>(認知済みのみ・本拠は表示しません)<br>' +
+  lg.innerHTML = '<b>プレイヤー領土</b>(他プレイヤー領土のみ霧解除・隣接は霧のまま・本拠印なし)<br>' +
     players.map((p) => `<span style="color:${colOf[mp2ViewFac(p.fac)]}">■</span>${mpEsc122(p.name)} ${counts[p.fac]}町村`).join('　');
 }
 function mp2PendingCount() {
@@ -16038,7 +16135,7 @@ window.mpB114Factory = function (code, type, crew) {   // v114: 工場の種類�
 };
 try { window.__mp2Score = mp2Score; } catch (e) {}   // v112: スコア配点の検証用
 const MP2_CAT = { deleg: 0, gift: 1, declare: 1, pactBreak: 1, esp: 2, espRecall: 2, espHome: 2, sab: 2, buy: 3, fbuild: 3, alloc: 3, agriSpot: 3, agriContract: 3, agriList: 3, agriCancel: 3, wide: 3, branchPlace: 3, defline: 3, deflineDemolish: 3, muster: 4, borrow: 4, merge: 4, disband: 4, partDisband: 4, armyMode: 4, march: 5, rail: 3, aidReq: 4, counter: 5, go: 5, back: 5, rel: 1, branchDemolish: 3, factoryDemolish: 3 };
-const MP2_KIND_LABEL = { deleg: '支部委任切替', march: '行軍', muster: '徴兵', merge: '合流', declare: '宣戦布告', disband: '解散', buy: '投資', fbuild: '工場建設', alloc: '生産配分', gift: '資金贈与', pactPropose: '協定提案', esp: '諜報派遣', espRecall: '諜報帰還', agriSpot: '農業スポット売買', agriContract: '農業契約', agriList: '農業売り出し', agriCancel: '農業契約解約', tradeOffer: '売買提案', wide: '広域統括支部への強化', sab: '破壊工作', borrow: '援軍徴兵(借用)', defline: '防衛ライン建設', deflineDemolish: '防衛ライン解体', partDisband: '部分解散', branchPlace: '統括支部設置', espHome: '諜報防衛割当', armyMode: '戦闘形式変更', rail: '鉄道網設置', aidReq: '援護要請', encPropose: '包囲網協定の提案', counter: '反撃', go: '旧式出兵', back: '撤退', rel: '関係切替', branchDemolish: '支部解体', factoryDemolish: '工場解体' };
+const MP2_KIND_LABEL = { deleg: '支部委任切替', march: '行軍', muster: '徴兵', merge: '合流', declare: '宣戦布告', disband: '解散', buy: '投資', fbuild: '工場建設', alloc: '生産配分', gift: '資金贈与', pactPropose: '協定提案', esp: '諜報派遣', espRecall: '諜報帰還', agriSpot: '農業スポット売買', agriContract: '農業契約', agriList: '農業売り出し', agriCancel: '農業契約解約', tradeOffer: '売買提案', wide: '広域統括支部への強化', sab: '工作', borrow: '援軍徴兵(借用)', defline: '防衛ライン建設', deflineDemolish: '防衛ライン解体', partDisband: '部分解散', branchPlace: '統括支部設置', espHome: '諜報防衛割当', armyMode: '戦闘形式変更', rail: '鉄道網設置', aidReq: '援護要請', encPropose: '包囲網協定の提案', counter: '反撃', go: '旧式出兵', back: '撤退', rel: '関係切替', branchDemolish: '支部解体', factoryDemolish: '工場解体' };
 function mp2OrderLabel(o) {
   const pl = o.payload || {};
   let s = MP2_KIND_LABEL[o.kind] || o.kind;
