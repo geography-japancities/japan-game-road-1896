@@ -575,7 +575,7 @@ body.sim-on #tab-mfg, body.sim-on #tab-med, body.sim-on #tab-fin { display: none
 <aside id="side" class="map-military">
   <h1>全国市町村征服ゲーム</h1>
   <div id="sideWarn" class="sub"></div>
-  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v135</div>
+  <div style="font-size:11px;color:var(--muted)">データ出典：「国土数値情報」（国土交通省）を加工して作成（詳細は設定のデータ出典欄）／v136</div>
   <div id="seasonBar" class="season-spring"><i data-lucide="sprout"></i><span id="seasonText">第1年・春</span><span id="seasonTurn" class="sub"></span></div>
   <div id="weatherBar"><span id="weatherText"></span></div>
 
@@ -2792,7 +2792,7 @@ const INV = [
   { k: 'hq', n: '統括本部', max: 1, need: [], col: 0, d: '統括支部の設置権限と、軍のすべての指示(徴兵・移動・合流・解散)を開放する。解放すると開始自治体に統括本部が置かれ、内政マップで支部を設置し、指示命令タブから各支部に指示できる' },
   { k: 'cmd', n: '統括体制強化', max: 10, need: [['hq', 1]], col: 0, d: '単体の軍の兵力上限を解放する。Lv0=3万人から1レベルごとに上がり、Lv10で最大20万人。合流した複合軍に上限はなく、全て統括本部の管轄になる(支部の部隊枠を空ける)' },
   { k: 'edu', n: '軍事技能訓練', max: 25, need: [['hq', 1]], col: 0, d: '勝率補正(最大+12%)と死傷率の低下(最大×0.2)' },
-  { k: 'endur', n: '軍事持久力訓練', max: 25, need: [['hq', 1]], col: 0, d: '移動距離による疲労の上昇を1レベルごとに2.4%抑える(最大-60%)' },
+  { k: 'endur', n: '軍事持久力訓練', max: 25, need: [['hq', 1]], col: 0, d: '疲労の上昇を1レベルごとに2.4%抑える(最大-60%。海上は固定2疲労/ターンが対象)' },
   { k: 'cold', n: '防寒具', max: 10, need: [['hq', 1]], col: 5, d: '積雪による移動速度低下と戦闘デバフ(勝率・死傷)を1レベルごとに軽減し、Lv10で解消する。Lv10では積雪中の市町村道の通行止めも解消される。消耗品のため、2年(192ターン)ごとに再購入が必要' },
   { k: 'mrch', n: '陸上行軍速度上昇', max: 4, need: [['hq', 1]], col: 0, d: '陸上行軍の所要ターン-15%ずつ(最大-60%)' },
   { k: 'seaMrch', n: '海上行軍速度上昇', max: 4, need: [['hq', 1]], col: 0, d: '海上行軍の所要ターン-15%ずつ(最大-60%)' },
@@ -4005,6 +4005,16 @@ if (army.state!== 'standby') return false;   // v122: 移動中・集結中・�
       } else hopW.push(null);
     }
     const T = Math.max(0.0001, hopT.reduce((t, x) => t + x, 0));
+    { // v136: 疲労計算用にホップ情報(進行率の区間・km・海/陸)を保存。陸+海の混在経路で海区間だけ固定2・上限99にする
+      const hf136 = []; let _tc136 = 0;
+      for (let i = 0; i + 1 < p.path.length; i++) {
+        const a136 = p.path[i], b136 = p.path[i + 1];
+        const sea136 = !(N[a136] || []).includes(b136) && Object.hasOwn(seaDistance, a136 + '|' + b136);
+        hf136.push([_tc136 / T, (_tc136 + hopT[i]) / T, p.hopKms[i] || 0, sea136 ? 1 : 0, a136, b136]);
+        _tc136 += hopT[i];
+      }
+      if (hf136.length) o.hopFat136 = hf136;
+    }
     o.eta = Math.max(1, Math.ceil(T * (paceSlow76 && army.fac !== PLAYER && !(window.mpIsHuman && mpIsHuman(army.fac)) ? 1.7 : 1)));
     const w = [[0, 0]]; let tc = 0, dc = 0, vtx = 0; const segs = [];
     const vis67 = army.fac === PLAYER || (npcOps.length + ops.length) <= 30;
@@ -6076,6 +6086,8 @@ const FAT_ASC_CAP = 40;        // 1ホップ分の標高疲労の上限
 const FAT_NOREST = 2;          // 移動したターンごと(休息のなさ)
 const FAT_RECOVER = 10;        // 待機・占領中1ターンの回復
 const FAT_DISBAND_REST = 3;    // 疲労限界で解散した兵が再徴兵できるまでのターン
+const FAT_SEA_RATE = 2;        // v136: 海上移動中の疲労(固定/ターン。距離比例と休みなし分を置き換え、持久力訓練で最大-60%)
+const FAT_SEA_CAP = 99;        // v136: 海上では疲労上限99(船上では自動解散しない。小笠原到達不能の修正)
 function fatArmyOfOp(o) { return o && o.armyBId ? armiesB.find((x) => x.id === o.armyBId) || null : null; }
 function fatSpeedMult(o) { const a = fatArmyOfOp(o); if (!a) return 1; const f = a.fatigue || 0; return f > 80 ? 0.6 : f > 50 ? 0.8 : 1; }
 function fatWinMod(X) {
@@ -6090,25 +6102,64 @@ function fatWinMod(X) {
 function fatAscentOf(from, to) { const t = fatTerrain.ascent; const v = t[from + '|' + to]; return v !== undefined ? v : (t[to + '|' + from] || 0); }
 function fatMountOf(army) { const br = facOfBranch(army.branchId); const code = br ? br.code : army.code; const v = fatTerrain.mount[code]; return v === undefined ? 0.3 : v; }
 function fatEndurFactor(fac) { const _e = window.mpEffOf ? mpEffOf(fac) : null; if (_e) return 1 - 0.024 * Math.min(25, _e.endur || 0); return fac === PLAYER ? 1 - 0.024 * Math.min(25, eff.endur || 0) : 1; }   // 軍事持久力訓練 (対戦では人間勢力別)
+function fatSegs136(o) {   // v136: 経路のホップ情報 [開始率,終了率,km,海1/陸0,from,to]。無ければ単一区間として扱う(旧セーブ・直接命令)
+  if (Array.isArray(o.hopFat136) && o.hopFat136.length) return o.hopFat136;
+  return [[0, 1, o.km || 0, o.isSea ? 1 : 0, o.from, o.to]];
+}
+function fatOnSea136(o) {   // v136: 現在位置が海区間か
+  if (!o || o.arrived || o.done) return false;
+  const p = o.progress || 0;
+  return fatSegs136(o).some((s) => s[3] && p >= s[0] && p < s[1]) || (!!o.isSea && p < 1);
+}
 function fatigueAdvance(mv) {
   const moved = new Set();
   (mv || []).forEach((o) => {
     const a = fatArmyOfOp(o); if (!a) return;
-    const d = Math.max(0, (o.progress || 0) - (o.p0 || 0)); if (d <= 0) return;
+    const p0 = o.p0 || 0, p1 = o.progress || 0;
+    const d = Math.max(0, p1 - p0); if (d <= 0) return;
     moved.add(a.id);
-    const distKm = d * (o.km || 0);
-    const ascFat = Math.min(FAT_ASC_CAP, d * fatAscentOf(o.from, o.to) * FAT_ASC_RATE * (1 - 0.6 * fatMountOf(a)));
-    a.fatigue = Math.min(100, (a.fatigue || 0) + distKm * FAT_DIST_RATE * fatEndurFactor(a.fac) + ascFat + FAT_NOREST);
+    const ef = fatEndurFactor(a.fac);
+    const segs = fatSegs136(o);
+    if (!segs.some((s) => s[3])) {   // 陸上のみ: 現行どおり(数値不変)
+      const distKm = d * (o.km || 0);
+      const ascFat = Math.min(FAT_ASC_CAP, d * fatAscentOf(o.from, o.to) * FAT_ASC_RATE * (1 - 0.6 * fatMountOf(a)));
+      a.fatigue = Math.min(100, (a.fatigue || 0) + distKm * FAT_DIST_RATE * ef + ascFat + FAT_NOREST);
+      return;
+    }
+    // v136: 海区間を含む経路。区間ごとに順に加算する。
+    // 海区間は固定2/ターン(このターンの海区間の割合分。最終ターンも満額)×持久力係数、上限99。
+    // 陸区間は距離・標高・休みなし(割合分)を現行式で。
+    segs.forEach((s) => {
+      const ov = Math.min(p1, s[1]) - Math.max(p0, s[0]); if (ov <= 0) return;
+      const share = ov / d;
+      if (s[3]) {
+        const cur = a.fatigue || 0;
+        a.fatigue = Math.min(Math.max(FAT_SEA_CAP, Math.min(cur, 100)), cur + FAT_SEA_RATE * ef * share);
+      } else {
+        const hopFrac = (s[1] - s[0]) > 0 ? ov / (s[1] - s[0]) : 0;
+        const ascFat = Math.min(FAT_ASC_CAP, hopFrac * fatAscentOf(s[4], s[5]) * FAT_ASC_RATE * (1 - 0.6 * fatMountOf(a)));
+        a.fatigue = Math.min(100, (a.fatigue || 0) + hopFrac * (s[2] || 0) * FAT_DIST_RATE * ef + ascFat + FAT_NOREST * share);
+      }
+    });
   });
   armiesB.forEach((a) => {
     if (moved.has(a.id)) return;
-    if (a.__fatTurn === turn) { a.fatigue = Math.min(100, (a.fatigue || 0) + 6); return; }   // v75: 戦闘したターンは回復せず疲労する
+    if (a.__fatTurn === turn) {   // v75: 戦闘したターンは回復せず疲労する
+      const _op136 = a.opId ? [...ops, ...npcOps].find((x) => x.id === a.opId) : null;
+      const _cap136 = fatOnSea136(_op136) ? FAT_SEA_CAP : 100;   // v136: 船上では99が上限
+      a.fatigue = Math.min(Math.max(_cap136, Math.min(a.fatigue || 0, 100)), (a.fatigue || 0) + 6);
+      return;
+    }
     if (a.state === 'standby') a.fatigue = Math.max(0, (a.fatigue || 0) - FAT_RECOVER);
     else if (a.state === 'occupying') a.fatigue = Math.max(0, (a.fatigue || 0) - 5);   // v75: 仮占領中は監視・警戒で回復は半分
   });
 }
 function fatigueDisbandSweep() {
-  armiesB.filter((a) => (a.fatigue || 0) >= 100).forEach((a) => fatigueDisband(a));
+  armiesB.filter((a) => (a.fatigue || 0) >= 100).forEach((a) => {
+    const _op136 = a.opId ? [...ops, ...npcOps].find((x) => x.id === a.opId) : null;
+    if (fatOnSea136(_op136)) { a.fatigue = FAT_SEA_CAP; return; }   // v136: 船上では自動解散しない(上限99)
+    fatigueDisband(a);
+  });
 }
 function fatigueDisband(army) {
   if (army.opId) {
@@ -6170,7 +6221,7 @@ const LD_TIPS = [
   '海を渡る行軍は、港の町まで陸路で行ってから海に出る経路も自動で組まれます',
   '相互援護・包囲網の協定を結ぶと、相手の領地を経由して行軍できるようになります',
   '山岳地域の支部から出た軍隊は、標高による疲労の増加がゆっくりになります',
-  '軍事持久力訓練に投資すると、移動距離による疲労の上昇を最大60%抑えられます',
+  '軍事持久力訓練に投資すると、疲労の上昇を最大60%抑えられます(海上は固定2疲労/ターンが対象)',
   '占領は2ターン維持すると併合できます。占領中は地元の兵力プールで反撃されることがあります',
   '右パネルの幅は、左端の金色のバーをドラッグすると変えられます',
 ];
@@ -9857,7 +9908,7 @@ const TUT_CHAPTERS = [
     { t: '戦闘形式（通常／殲滅）', sel: '#tab-orders', go: () => { setMapMode('military'); tutOpenTab('tab-orders'); },
       b: '<b>戦闘形式は軍隊ごとに</b>軍マーカー吹き出し（または徴兵タブの軍一覧）で設定します。<b>殲滅</b>を選んだ軍は<b>勝率+5%</b>を得ますが、代わりに<b>勝っても負けても、両勢力に3ターンの回復遅延</b>がかかります（自分の回復速度は1/4、相手の徴兵も半減）。両軍とも殲滅を選ぶと効果は打ち消し合います。NPCも状況によって殲滅を選んできます。決戦用の切り札で、常用するものではありません。' },
     { t: '疲労度の仕組み', sel: '#tab-orders', go: () => { setMapMode('military'); tutOpenTab('tab-orders'); },
-      b: '軍には<b>疲労度（0〜100）</b>があります。溜まり方は、<b>移動距離1kmごとに+0.15</b>、<b>標高の上下動1mごとに+0.008</b>（山越えが重い理由です）、休まず動き続けると<b>毎ターン+2</b>。待機中は<b>毎ターン−10</b>回復しますが、<b>仮占領中は監視と奇襲への備えが必要で−5</b>までしか回復しません。<b>戦闘したターンは回復せず、逆に疲労が増えます</b>。効果は、<b>50超で速度×0.8・勝率−5%、80超で速度×0.6・勝率−10%、100で自動解散</b>（解散後3ターンは再集結不可）。山岳地帯出身の軍は標高の疲労に強く、投資の<b>軍事持久力訓練</b>は距離の疲労を最大で約6割減らします。' },
+      b: '軍には<b>疲労度（0〜100）</b>があります。陸上の溜まり方は、<b>移動距離1kmごとに+0.15</b>、<b>標高の上下動1mごとに+0.008</b>（山越えが重い理由です）、休まず動き続けると<b>毎ターン+2</b>。<b>海上は距離によらず固定2疲労/ターン</b>で、<b>船上では疲労99が上限となり自動解散しません</b>（小笠原村のような遠い離島にも到達できます）。待機中は<b>毎ターン−10</b>回復しますが、<b>仮占領中は監視と奇襲への備えが必要で−5</b>までしか回復しません。<b>戦闘したターンは回復せず、逆に疲労が増えます</b>。効果は、<b>50超で速度×0.8・勝率−5%、80超で速度×0.6・勝率−10%、100で自動解散</b>（解散後3ターンは再集結不可）。山岳地帯出身の軍は標高の疲労に強く、投資の<b>軍事持久力訓練</b>は疲労の上昇を最大で約6割減らします（海上の固定2疲労にも効きます）。' },
     { t: '士気の仕組み', sel: '#tab-status', go: () => { setMapMode('military'); tutOpenTab('tab-status'); },
       b: '<b>士気は勢力ごと</b>にあり、基準は<b>50</b>です。戦闘に勝つと上がり、負けると下がります。<b>番狂わせ（勝率が低いのに勝つ）ほど大きく動き</b>、大規模な戦闘ほど変動も大きくなります。領土を広げたときも少し上がります。効果は<b>相手との士気差</b>で決まり、<b>士気差±5ごとに勝率±1%</b>、最大<b>±20%</b>（自軍の士気100・相手0で+20%、逆で−20%。相手が基準の50なら、自軍100で+10%・0で−10%）。士気は次のターンから<b>毎ターン少しずつ50へ戻り、最大10ターンで戻り切ります</b>。連勝中の勢力への正面戦は避け、連敗中の勢力は早めに叩くのがコツです。敵の士気は諜報の初期段階（20%）で見えるようになります。' },
   ] },
@@ -9921,7 +9972,7 @@ const TUT_CHAPTERS = [
     { t: 'ツリーと解放の仕組み', sel: '#invView', go: () => setMapMode('investment'),
       b: '投資は<b>ツリー形式</b>で、前の項目を買うと次の項目が解放されます。分野は<b>軍事・移動・製造・医療・諜報・対災害</b>の列に分かれています。表示は縦型・横型に切り替えられます。迷ったときの優先順位は、<b>統括本部（全ての前提）→軍事技能訓練（勝率）→行軍速度</b>の順が無難です。' },
     { t: '主な投資の効果（数字）', sel: '#invView', go: () => setMapMode('investment'),
-      b: '代表的な効果の数字です。<b>軍事技能訓練</b>：勝率アップ・死傷率ダウン（最大Lv25）。<b>軍事持久力訓練</b>：距離による疲労を1Lvごとに−2.4%（最大で約−60%）。<b>行軍速度（陸・海）</b>：移動ターン数の短縮。<b>船舶技術</b>：海の事故率25%→0.3%。<b>航空機訓練</b>：航空機の解放と強化。<b>医療・回復系</b>：負傷兵の回復速度と帰還速度（次の競合の説明へ）。効果は勢力全体に効きます。' },
+      b: '代表的な効果の数字です。<b>軍事技能訓練</b>：勝率アップ・死傷率ダウン（最大Lv25）。<b>軍事持久力訓練</b>：疲労の上昇を1Lvごとに−2.4%（最大で約−60%。海上の固定2疲労/ターンにも効く）。<b>行軍速度（陸・海）</b>：移動ターン数の短縮。<b>船舶技術</b>：海の事故率25%→0.3%。<b>航空機訓練</b>：航空機の解放と強化。<b>医療・回復系</b>：負傷兵の回復速度と帰還速度（次の競合の説明へ）。効果は勢力全体に効きます。' },
     { t: '競合ペアと振り替え', sel: '#invView', go: () => setMapMode('investment'),
       b: '3つの<b>競合ペア</b>があります。①<b>軍事技能訓練×軍事持久力訓練</b>（各最大25、<b>合計30まで</b>）②<b>負傷兵回復速度×軍隊帰還速度</b>（各最大25、<b>合計30まで</b>）③<b>諜報部隊増強×隠密行動</b>（増強25・隠密15、<b>合計25まで</b>）。ルールは、<b>払い戻し不可</b>、合計上限に達した状態で片方を上げたいときは<b>もう片方を同じだけ下げて振り替え</b>（価格は通常の<b>1.5倍</b>）。最大レベルまで上げたときの効果は、競合で薄まる分も含めて従来の最大効果と同じに調整されています。ツリーでは競合ペアが<b>分岐ライン</b>でつながって表示されます。' },
     { t: '地域バフ（投資版）', sel: '#invView', go: () => setMapMode('investment'),
@@ -15017,7 +15068,23 @@ function mpOptimisticGuest(kind, pl) {
         if (!ex111) {
           let eta111 = 1, sea111 = false;
           try { const pth111 = pathTo(PLAYER, a.code, pl.target); if (pth111) { eta111 = Math.max(1, Math.ceil((pth111.km || 1) / SPEED)); sea111 = !!pth111.sea; } else if (typeof seaDistance !== 'undefined' && seaDistance[a.code + '|' + pl.target]) { sea111 = true; eta111 = Math.max(1, Math.ceil(seaDistance[a.code + '|' + pl.target] / SPEED)); } } catch (e) {}
-          const optOp111 = { id: 'mp-opt-' + a.id + '-' + Date.now(), from: a.code, to: pl.target, code: pl.target, troops: a.troops, progress: 0, eta: eta111, isSea: sea111, side: 'player', faction: PLAYER, armyBId: a.id }; ops.push(optOp111); a.opId = optOp111.id;
+          const optOp111 = { id: 'mp-opt-' + a.id + '-' + Date.now(), from: a.code, to: pl.target, code: pl.target, troops: a.troops, progress: 0, eta: eta111, isSea: sea111, side: 'player', faction: PLAYER, armyBId: a.id };
+          try {   // v136: 楽観表示側でも海区間の疲労(固定2・上限99)が効くようホップ情報を付ける
+            const pth136 = pathTo(PLAYER, a.code, pl.target);
+            if (pth136 && Array.isArray(pth136.path) && pth136.path.length > 1) {
+              const _ht136 = (pth136.hopTimes && pth136.hopTimes.length === pth136.path.length - 1) ? pth136.hopTimes : pth136.hopKms.map((k) => Math.max(0.0001, (k || 0) / SPEED));
+              const _T136 = Math.max(0.0001, _ht136.reduce((t, x) => t + x, 0));
+              const _hf136 = []; let _tc136 = 0;
+              for (let i = 0; i + 1 < pth136.path.length; i++) {
+                const a136 = pth136.path[i], b136 = pth136.path[i + 1];
+                const sea136 = !(N[a136] || []).includes(b136) && Object.hasOwn(seaDistance, a136 + '|' + b136);
+                _hf136.push([_tc136 / _T136, (_tc136 + _ht136[i]) / _T136, pth136.hopKms[i] || 0, sea136 ? 1 : 0, a136, b136]);
+                _tc136 += _ht136[i];
+              }
+              if (_hf136.length) optOp111.hopFat136 = _hf136;
+            }
+          } catch (e) {}
+          ops.push(optOp111); a.opId = optOp111.id;
         }
       }
     }
